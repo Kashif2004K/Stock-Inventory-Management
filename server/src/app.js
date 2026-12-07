@@ -1,0 +1,63 @@
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { getDbHealth } from './config/db.js';
+import { env } from './config/env.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { requestIdMiddleware } from './middleware/requestId.js';
+import { ForbiddenError } from './shared/errors/AppError.js';
+import { asyncHandler } from './shared/utils/asyncHandler.js';
+
+/**
+ * Builds the Express application without side effects (no DB connect or listen).
+ */
+export function createApp({
+  allowedOrigins = env.allowedOrigins,
+  dbHealthCheck = getDbHealth
+} = {}) {
+  const app = express();
+
+  app.set('trust proxy', 1);
+  app.use(helmet());
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(new ForbiddenError('Origin is not allowed by CORS policy.', 'CORS_FORBIDDEN'));
+      },
+      credentials: true
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+  app.use(requestIdMiddleware);
+
+  const healthHandler = asyncHandler(async (_req, res) => {
+    const db = await dbHealthCheck();
+    const healthy = db.connected && db.replicaSet;
+    res.status(healthy ? 200 : 503).json({
+      success: true,
+      data: {
+        status: healthy ? 'ok' : 'degraded',
+        service: 'retail-inventory-api',
+        db,
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString()
+      },
+      meta: {}
+    });
+  });
+
+  app.get('/health', healthHandler);
+
+  const apiV1 = express.Router();
+  apiV1.get('/health', healthHandler);
+
+  app.use('/api/v1', apiV1);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

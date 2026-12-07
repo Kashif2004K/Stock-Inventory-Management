@@ -1,0 +1,20 @@
+{
+  "name": "retail-inventory-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Multi-store Retail Inventory & Stock Intelligence System (MERN / JavaScript)",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev:server": "npm --workspace=server run dev",
+    "dev:client": "npm --workspace=client run dev",
+    "dev": "node scripts/dev.js",
+    "test": "npm --workspace=server run test",
+    "test:unit": "npm --workspace=server run test:unit",
+    "test:integration": "npm --workspace=server run test:integration",
+    "lint": "npm --workspace=server run lint && npm --workspace=client run lint",
+    "build": "npm --workspace=client run build"
+  }
+}
