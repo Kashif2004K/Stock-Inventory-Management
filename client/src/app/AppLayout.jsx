@@ -1,11 +1,28 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { NAV_ITEMS } from './navigation.js';
+import { useAuth } from './useAuth.js';
 
 export function AppLayout() {
   const [navOpen, setNavOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
   const location = useLocation();
   const currentItem = NAV_ITEMS.find((item) => item.path === location.pathname);
+  const { auth, logout } = useAuth();
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) =>
+      item.path !== '/team' ||
+      ['owner', 'admin', 'manager'].includes(auth.membership.role)
+  );
+
+  async function handleLogout() {
+    setLogoutError('');
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(error.message);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -21,7 +38,7 @@ export function AppLayout() {
 
         <nav>
           <ul className="nav-list">
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <li key={item.path}>
                 <NavLink
                   to={item.path}
@@ -40,17 +57,24 @@ export function AppLayout() {
       <div className="main-area">
         <header className="topbar">
           <h1 className="topbar-title">{currentItem ? currentItem.label : 'Overview'}</h1>
-          <button
-            type="button"
-            className="mobile-nav-toggle"
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen((prev) => !prev)}
-          >
-            {navOpen ? 'Close menu' : 'Menu'}
-          </button>
+          <div className="topbar-actions">
+            <span className="topbar-user">
+              {auth.user.name} · {auth.membership.role}
+            </span>
+            <button type="button" className="btn" onClick={handleLogout}>Sign out</button>
+            <button
+              type="button"
+              className="mobile-nav-toggle"
+              aria-expanded={navOpen}
+              onClick={() => setNavOpen((prev) => !prev)}
+            >
+              {navOpen ? 'Close menu' : 'Menu'}
+            </button>
+          </div>
         </header>
 
         <main id="main-content" className="content">
+          {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
           <Outlet />
         </main>
       </div>

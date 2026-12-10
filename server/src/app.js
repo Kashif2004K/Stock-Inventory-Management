@@ -7,6 +7,10 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
 import { ForbiddenError } from './shared/errors/AppError.js';
 import { asyncHandler } from './shared/utils/asyncHandler.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { businessRouter } from './modules/businesses/business.routes.js';
+import { usersRouter } from './modules/users/users.routes.js';
+import { storeRouter } from './modules/stores/store.routes.js';
 
 /**
  * Builds the Express application without side effects (no DB connect or listen).
@@ -30,6 +34,14 @@ export function createApp({
       credentials: true
     })
   );
+  app.use((req, _res, next) => {
+    const origin = req.get('origin');
+    const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+    if (isMutation && origin && !allowedOrigins.includes(origin)) {
+      return next(new ForbiddenError('Origin is not allowed by CORS policy.', 'CORS_FORBIDDEN'));
+    }
+    return next();
+  });
   app.use(express.json({ limit: '1mb' }));
   app.use(requestIdMiddleware);
 
@@ -53,6 +65,10 @@ export function createApp({
 
   const apiV1 = express.Router();
   apiV1.get('/health', healthHandler);
+  apiV1.use('/auth', authRouter);
+  apiV1.use('/business', businessRouter);
+  apiV1.use('/users', usersRouter);
+  apiV1.use('/stores', storeRouter);
 
   app.use('/api/v1', apiV1);
 

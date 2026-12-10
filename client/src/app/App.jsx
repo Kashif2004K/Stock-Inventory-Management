@@ -1,28 +1,42 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './AuthContext.jsx';
+import { PublicOnly, RequireAuth } from './AuthRoutes.jsx';
 import { AppLayout } from './AppLayout.jsx';
 import { NAV_ITEMS } from './navigation.js';
+import { AcceptInvitationPage, LoginPage, RegisterPage } from '../routes/AuthPages.jsx';
 import { OverviewPage } from '../routes/OverviewPage.jsx';
 import { SectionPage } from '../routes/SectionPage.jsx';
+import { TeamPage } from '../routes/TeamPage.jsx';
 
 export function App() {
-  const sectionRoutes = NAV_ITEMS.filter((item) => item.path !== '/');
+  const sectionRoutes = NAV_ITEMS.filter((item) => item.path !== '/' && item.path !== '/team');
 
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route path="/" element={<OverviewPage />} />
-          {sectionRoutes.map((item) => (
-            <Route
-              key={item.path}
-              path={item.path}
-              element={<SectionPage title={item.label} milestone={item.milestone} />}
-            />
-          ))}
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<PublicOnly />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+          </Route>
+          <Route element={<RequireAuth />}>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<OverviewPage />} />
+              <Route path="/team" element={<TeamPage />} />
+              {sectionRoutes.map((item) => (
+                <Route
+                  key={item.path}
+                  path={item.path}
+                  element={<SectionPage title={item.label} milestone={item.milestone} />}
+                />
+              ))}
+            </Route>
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

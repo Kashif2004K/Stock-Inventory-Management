@@ -123,6 +123,17 @@ a {
   font-weight: 600;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.topbar-user {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
 .mobile-nav-toggle {
   display: none;
   border: 1px solid var(--color-border);
@@ -214,6 +225,138 @@ a {
   background: var(--color-primary-hover);
 }
 
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+
+.auth-card {
+  width: min(100%, 520px);
+  padding: 1.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.auth-card h1 {
+  margin: 0.4rem 0 1.25rem;
+  font-size: 1.4rem;
+}
+
+.form-stack {
+  display: grid;
+  gap: 1rem;
+}
+
+.form-stack label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+.form-stack input,
+.form-stack select {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.form-error {
+  color: var(--color-danger-text);
+  margin: 0;
+}
+
+.auth-links {
+  margin: 1rem 0 0;
+  font-size: 0.9rem;
+}
+
+.team-page {
+  display: grid;
+  gap: 1rem;
+}
+
+.team-page h2,
+.invite-form h3 {
+  margin: 0;
+}
+
+.invite-form {
+  margin-top: 1rem;
+}
+
+.invite-form fieldset {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.checkbox-label {
+  display: flex !important;
+  align-items: center;
+  gap: 0.5rem !important;
+  font-weight: 400 !important;
+}
+
+.checkbox-label input {
+  width: auto;
+  min-height: auto;
+}
+
+.member-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.member-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.member-list li > div {
+  display: grid;
+  flex: 1;
+  min-width: 180px;
+}
+
+.member-list li > div span {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.invitation-token {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-warning-text);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.invitation-token p {
+  margin: 0 0 0.5rem;
+}
+
 @media (max-width: 860px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -232,5 +375,22 @@ a {
 
   .sidebar.is-open {
     display: flex;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    padding: 0.75rem 1rem;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+
+  .topbar-user {
+    display: none;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
   }
 }
