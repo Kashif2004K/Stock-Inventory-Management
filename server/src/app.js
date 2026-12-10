@@ -11,6 +11,10 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { businessRouter } from './modules/businesses/business.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 import { storeRouter } from './modules/stores/store.routes.js';
+import { productRouter } from './modules/products/product.routes.js';
+import { categoryRouter } from './modules/products/category.routes.js';
+import { supplierRouter } from './modules/suppliers/supplier.routes.js';
+import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 
 /**
  * Builds the Express application without side effects (no DB connect or listen).
@@ -69,6 +73,10 @@ export function createApp({
   apiV1.use('/business', businessRouter);
   apiV1.use('/users', usersRouter);
   apiV1.use('/stores', storeRouter);
+  apiV1.use('/products', productRouter);
+  apiV1.use('/categories', categoryRouter);
+  apiV1.use('/suppliers', supplierRouter);
+  apiV1.use('/inventory', inventoryRouter);
 
   app.use('/api/v1', apiV1);
 

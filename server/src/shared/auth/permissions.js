@@ -7,7 +7,12 @@ const PERMISSIONS = {
   manageUsers: ['owner', 'admin'],
   limitedManageUsers: ['owner', 'admin', 'manager'],
   inviteUsers: ['owner', 'admin', 'manager'],
-  viewStores: ['owner', 'admin', 'manager', 'clerk', 'viewer']
+  viewStores: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
+  manageStores: ['owner', 'admin'],
+  viewCatalog: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
+  manageCatalog: ['owner', 'admin', 'manager'],
+  viewInventory: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
+  postOpeningBalance: ['owner', 'admin', 'manager']
 };
 
 export function hasPermission(role, permission) {

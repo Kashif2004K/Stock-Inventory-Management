@@ -105,7 +105,7 @@ server/src/   config/ middleware/ modules/<domain>/ shared/{errors,validation,ut
 server/tests/
 ```
 
-Backend modules: `auth`, `businesses`, `stores`, `users` (implemented in M0–M1); `products`, `suppliers`, `purchase-orders`, `inventory`, `transfers`, `stock-counts`, `reports`, `audit` (planned). Each holds routes, controller/service, model, validation schema, and tests as needed; don't create empty layers to match a diagram.
+Backend modules: `auth`, `businesses`, `stores`, `users`, `products` (+ `categories`), `suppliers`, `inventory` (implemented through M2); `purchase-orders`, `transfers`, `stock-counts`, `adjustments`, `reports`, `audit` (planned). Each holds routes, controller/service, model, validation schema, and tests as needed; don't create empty layers to match a diagram.
 
 - `createApp()` in `server/src/app.js` builds Express without side effects (no DB connect or `listen`) so tests can import it directly. It also enforces `Origin` checks against `CLIENT_ORIGIN` on all non-`GET`/`HEAD`/`OPTIONS` requests.
 - Store scoping goes through `withStoreScope(membership, filter)` in `server/src/shared/auth/permissions.js`. Never spread `{ _id: { $in: storeIds } }` into a filter that already has an `_id` — it overwrites it and turns a single-store lookup into "any store in scope" (a real authorization bug fixed in M1).

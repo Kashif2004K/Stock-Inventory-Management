@@ -12,9 +12,12 @@ Referenced from `AGENTS.md`. Every business-owned record carries `businessId`; s
 
 **User** — `name`, `email` (normalized `trim().toLowerCase()`, unique), `passwordHash`, `isActive` (default `true`), `lastLoginAt?`.
 
-**Membership** — `businessId`, `userId`, `role: owner | admin | manager | clerk | viewer`, `storeIds[]`, `status: active | invited | disabled`, `invitedBy?`, `invitationTokenHash?`, `invitationExpiresAt?`.
+**Membership** — `businessId`, `userId`, `role: owner | admin | manager | clerk | viewer`, `storeIds[]`, `status: active | invited | disabled`, `invitedBy?`.
 - Index: `{businessId, userId}` unique.
 - `storeIds` semantics: `owner` and `admin` implicitly access all stores in the business; `manager`, `clerk`, and `viewer` require a non-empty explicit `storeIds` list (an empty array never grants access to all stores).
+
+**Invitation** (`modules/auth/models`) — `businessId`, `email` (lowercase), `role: admin | manager | clerk | viewer`, `storeIds[]`, `tokenHash` (SHA-256, `select: false`), `invitedBy`, `status: pending | accepted | revoked`, `expiresAt`, `acceptedAt?`.
+- Unique partial index `{businessId, email}` where `status: 'pending'`; TTL index on `expiresAt`. Accepting an invitation creates the user (if new) and the `Membership`, then marks the invitation `accepted`.
 
 ## Catalog
 

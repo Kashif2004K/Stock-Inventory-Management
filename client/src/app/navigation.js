@@ -9,5 +9,5 @@ export const NAV_ITEMS = [
   { path: '/adjustments', label: 'Adjustments', milestone: 'M4' },
   { path: '/reports', label: 'Reports', milestone: 'M5' },
   { path: '/team', label: 'Team and access', milestone: 'M1' },
-  { path: '/settings', label: 'Settings', milestone: 'M1' }
+  { path: '/settings', label: 'Settings', milestone: 'M2' }
 ];
