@@ -13,9 +13,18 @@ export async function connectDb(uri, { requireReplicaSet = true } = {}) {
     return mongoose.connection;
   }
 
-  await mongoose.connect(uri, {
-    serverSelectionTimeoutMS: 5000
-  });
+  try {
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 5000
+    });
+  } catch (err) {
+    if (err?.syscall === 'querySrv') {
+      throw new Error(
+        `MongoDB SRV DNS lookup failed (${err.code}). Use MongoDB Atlas's standard non-SRV "mongodb://" connection string in .env instead of "mongodb+srv://".`
+      );
+    }
+    throw err;
+  }
 
   if (requireReplicaSet) {
     const status = await getDbHealth();

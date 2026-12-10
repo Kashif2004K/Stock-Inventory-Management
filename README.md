@@ -30,6 +30,7 @@ The frontend uses plain modular CSS with design tokens in `client/src/styles/tok
    ```
 
    In MongoDB Atlas, ensure your database user has read/write permissions on the target database and your IP address is allowed in Network Access.
+   If Node reports `querySrv ECONNREFUSED` with `mongodb+srv://` on Windows, switch `MONGODB_URI` (and `TEST_MONGODB_URI`) to the **standard `mongodb://` (non-SRV) connection string** provided by Atlas Connect → Drivers.
 
 3. Start development servers:
 
