@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, enforceBusinessAccess } from '../../middleware/authenticate.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
-import { requirePermission, getStoreScope } from '../../shared/auth/permissions.js';
+import { requirePermission, withStoreScope } from '../../shared/auth/permissions.js';
 import { NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { Store } from './models/Store.js';
 
@@ -26,11 +26,12 @@ storeRouter.get(
   '/',
   requirePermission('viewStores'),
   asyncHandler(async (req, res) => {
-    const stores = await Store.find({
-      businessId: req.auth.business._id,
-      isActive: true,
-      ...getStoreScope(req.auth.membership)
-    })
+    const stores = await Store.find(
+      withStoreScope(req.auth.membership, {
+        businessId: req.auth.business._id,
+        isActive: true
+      })
+    )
       .sort({ name: 1 })
       .lean();
     res.json({
@@ -48,12 +49,13 @@ storeRouter.get(
     if (!objectIdSchema.safeParse(req.params.storeId).success) {
       throw new ValidationError('Invalid store identifier.');
     }
-    const store = await Store.findOne({
-      _id: req.params.storeId,
-      businessId: req.auth.business._id,
-      isActive: true,
-      ...getStoreScope(req.auth.membership)
-    }).lean();
+    const store = await Store.findOne(
+      withStoreScope(req.auth.membership, {
+        _id: req.params.storeId,
+        businessId: req.auth.business._id,
+        isActive: true
+      })
+    ).lean();
     if (!store) throw new NotFoundError();
     res.json({ success: true, data: { store: serializeStore(store) }, meta: {} });
   })

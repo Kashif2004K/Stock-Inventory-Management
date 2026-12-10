@@ -3,7 +3,10 @@ import { connectDb, disconnectDb } from './config/db.js';
 import { env } from './config/env.js';
 
 async function start() {
-  await connectDb(env.MONGODB_URI, { requireReplicaSet: true });
+  await connectDb(env.MONGODB_URI, {
+    requireReplicaSet: true,
+    serverSelectionTimeoutMS: env.MONGODB_SERVER_SELECTION_TIMEOUT_MS
+  });
   const app = createApp();
 
   const server = app.listen(env.PORT, () => {

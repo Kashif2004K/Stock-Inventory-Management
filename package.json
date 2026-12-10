@@ -2,6 +2,7 @@
   "name": "retail-inventory-platform",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Multi-store Retail Inventory & Stock Intelligence System (MERN / JavaScript)",
   "workspaces": [
     "server",

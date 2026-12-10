@@ -27,13 +27,13 @@ A multi-store inventory operations platform for small and medium retailers: prod
 
 ## 2. Technology constraints
 
-**Use only MERN in JavaScript:** React (JavaScript `.jsx`/`.js`, **not TypeScript**) with React Router · Node.js + Express (JavaScript `.js`) · MongoDB + Mongoose · JSON REST API · the repo's existing styling system (if starting fresh, pick one and document it) · Recharts or similar for charts.
+**Use only MERN in JavaScript:** React (JavaScript `.jsx`/`.js`, **not TypeScript**) with React Router · Node.js + Express (JavaScript `.js`) · MongoDB + Mongoose · JSON REST API · plain modular CSS (`client/src/styles/tokens.css` and `global.css`) · Recharts or similar for charts.
 
 **Do not add:** TypeScript (unless explicitly approved later), Python, Django, Laravel, PHP, PostgreSQL, MySQL, Firebase, Supabase, a second backend, Redis, Kafka, Elasticsearch, or microservices. External services only when explicitly requested, and never in place of the MERN core.
 
-**Supporting packages (only when needed):** `zod` (or the existing validator), `bcrypt`, `jsonwebtoken` (if JWT is the chosen auth), `helmet`, `cors`, rate limiting, `multer` (only if image upload is built), Mongoose sessions/transactions.
+**Supporting packages (only when needed):** `zod` (already used for validation), `helmet`, `cors`, `express-rate-limit`, `multer` (only if image upload is built), Mongoose sessions/transactions. Auth uses `httpOnly` cookie sessions (`stock_session`, SHA-256 hashed in `Session`) and Node's built-in `crypto.scrypt` (`server/src/shared/auth/password.js`), not JWT or `bcrypt`.
 
-**Transactions need a replica set.** Dev and test databases must run as a (single-node) replica set, or multi-document posting cannot be developed or tested. Document the setup in the README.
+**Transactions need a replica set.** Dev and test databases must run as a (single-node) replica set, or multi-document posting cannot be developed or tested. On Windows, if `mongodb+srv://` fails with `querySrv ECONNREFUSED`, use the non-SRV `mongodb://` connection string.
 
 ## 3. Inventory invariants (non-negotiable)
 
@@ -87,7 +87,13 @@ A multi-store inventory operations platform for small and medium retailers: prod
 2. Report files changed, behavior added, checks run, and known limitations.
 3. If a check can't run, say why. Never claim a check passed if it wasn't run.
 
-**Commands** — read from `package.json`: `npm install` · `npm run dev` (`npm run dev:server` / `npm run dev:client`) · `npm test` (`npm run test:unit` / `npm run test:integration`) · `npm run lint` · `npm run build` (`seed` to be added in M6). On Windows PowerShell with restricted script execution policy, use `npm.cmd`.
+**Commands & workspace quirks** — npm workspaces (`server`, `client`), both ESM (`"type": "module"`). On Windows PowerShell with restricted script execution policy, use `npm.cmd`:
+
+- `npm install` · `npm run lint` (runs ESLint in `server` and `client`) · `npm run build` (builds `client/dist`)
+- `npm run dev` (runs `scripts/dev.js`: Express API on `:5000` + Vite on `:5173` proxying `/api` and `/health`) · `npm run dev:server` · `npm run dev:client`. `scripts/dev.js` must spawn `npm.cmd` with `shell: true` on Windows — Node 20+ throws `EINVAL` for `.cmd`/`.bat` spawns without a shell.
+- `npm test` · `npm run test:unit` · `npm run test:integration` (`seed` planned for M6, not yet in `package.json`)
+- Single test file: `npm --workspace=server exec vitest run tests/unit/permissions.test.js`
+- **Env & test DB:** `server/src/config/env.js` loads `<repo>/.env` then `<repo>/server/.env` (`override: true`) eagerly at import time. Integration tests (`server/tests/helpers/testDb.js`) use `TEST_MONGODB_URI` (DB name must contain `"test"` unless `ALLOW_NON_TEST_DB=true`) or fall back to `mongodb-memory-server` (`MongoMemoryReplSet`, `hookTimeout: 300000` in `server/vitest.config.js`).
 
 ## 5. Architecture
 
@@ -99,7 +105,11 @@ server/src/   config/ middleware/ modules/<domain>/ shared/{errors,validation,ut
 server/tests/
 ```
 
-Backend modules: `auth, businesses, stores, users, products, suppliers, purchase-orders, inventory, transfers, stock-counts, reports, audit`. Each normally holds routes, controller, service, model, validation schema, and tests. Don't create empty layers to match a diagram.
+Backend modules: `auth`, `businesses`, `stores`, `users` (implemented in M0–M1); `products`, `suppliers`, `purchase-orders`, `inventory`, `transfers`, `stock-counts`, `reports`, `audit` (planned). Each holds routes, controller/service, model, validation schema, and tests as needed; don't create empty layers to match a diagram.
+
+- `createApp()` in `server/src/app.js` builds Express without side effects (no DB connect or `listen`) so tests can import it directly. It also enforces `Origin` checks against `CLIENT_ORIGIN` on all non-`GET`/`HEAD`/`OPTIONS` requests.
+- Store scoping goes through `withStoreScope(membership, filter)` in `server/src/shared/auth/permissions.js`. Never spread `{ _id: { $in: storeIds } }` into a filter that already has an `_id` — it overwrites it and turns a single-store lookup into "any store in scope" (a real authorization bug fixed in M1).
+- `client/src/lib/apiClient.js` sends `credentials: 'include'` and unwraps the `{ success, data, meta }` envelope.
 
 **Single posting path.** All stock changes go through one inventory service that writes the balance and the movement together inside a transaction. No other module updates `StockBalance` directly.
 
@@ -200,6 +210,10 @@ Use aggregation pipelines. Every pipeline starts with business/store scope in it
 
 Prioritize business invariants and authorization over snapshot-heavy UI tests. Use an isolated test database (replica set); tests must not depend on execution order.
 
+- Test files run **serially** (`fileParallelism: false` in `server/vitest.config.js`) because every suite shares the same database (`TEST_MONGODB_URI`, or one in-memory replica set). Running files in parallel produced flaky `MongooseServerSelectionError: Server selection timed out` and cross-suite data collisions.
+- `setupTestDb()` / `teardownTestDb()` / `clearTestDb()` live in `server/tests/helpers/testDb.js`; `beforeAll`/`afterAll` per suite is the existing pattern. Note `teardownTestDb()` disconnects the shared Mongoose connection. `connectDb(uri, { serverSelectionTimeoutMS })` is configurable — tests pass 30s because Atlas server selection is slow right after a prior suite disconnects.
+- If `mongodb-memory-server` hangs while downloading a `mongod` binary (common on restricted networks), set `TEST_MONGODB_URI` to a replica-set database whose name contains `test`; otherwise the in-memory fallback is used automatically.
+
 **Unit:** quantity/money math & MWAC rounding · PO remaining quantity · transfer state transitions & in-transit derivation · adjustment approval rules · permission evaluation · count variance & reconciliation.
 
 **Integration**
@@ -232,7 +246,7 @@ For substantial tasks: **Understanding** (what behavior changes) · **Plan** (st
 | --- | --- | --- |
 | Frontend & backend language | **Settled:** JavaScript (React `.jsx`/`.js`, Node.js/Express `.js`; no TypeScript) | M0 |
 | Spec docs location | **Settled:** `docs/` (`domain-model.md`, `api.md`, `roadmap.md`) | M0 |
-| Auth transport | **Open (pick in M1):** `httpOnly` cookie sessions or JWT | M1 |
+| Auth transport | **Settled:** `httpOnly` cookie sessions (`stock_session`, SHA-256 hashed in `Session`) | M1 |
 | Users per business | **Settled:** One business per user in v1; `Membership` collection modeled anyway | M1 |
 | Money & costing | **Settled:** Integer minor units; weighted average cost per store rounded half-up | M2 |
 | `quantityReserved` | **Settled:** Keep at `0` until a sales/reservation workflow exists | M2 |

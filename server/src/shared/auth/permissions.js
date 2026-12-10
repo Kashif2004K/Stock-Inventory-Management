@@ -32,9 +32,16 @@ export function canAccessStore(membership, storeId) {
   return membership.storeIds.some((id) => id.toString() === storeId.toString());
 }
 
-export function getStoreScope(membership) {
-  if (membership.role === 'owner' || membership.role === 'admin') return {};
-  return { _id: { $in: membership.storeIds } };
+/**
+ * Merges store-level scope into a query filter without ever overwriting a caller's
+ * `_id` condition. Owner/admin implicitly see every store in the business.
+ * Use this (not a raw `{ _id: { $in } }` spread) so single-document lookups cannot
+ * silently widen to "any store in scope".
+ */
+export function withStoreScope(membership, filter = {}) {
+  if (membership.role === 'owner' || membership.role === 'admin') return filter;
+  const scope = { _id: { $in: membership.storeIds } };
+  return Object.keys(filter).length === 0 ? scope : { $and: [filter, scope] };
 }
 
 export function canInviteRole(actorMembership, targetRole, storeIds) {

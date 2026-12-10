@@ -4,7 +4,7 @@ import {
   canInviteRole,
   canManageMembership,
   canViewMembership,
-  getStoreScope
+  withStoreScope
 } from '../../src/shared/auth/permissions.js';
 
 const id = (value) => ({ toString: () => value });
@@ -16,8 +16,20 @@ describe('M1 membership permissions', () => {
     expect(canAccessStore({ role: 'admin', storeIds: [] }, storeId)).toBe(true);
     expect(canAccessStore({ role: 'clerk', storeIds: [] }, storeId)).toBe(false);
     expect(canAccessStore({ role: 'manager', storeIds: [storeId] }, storeId)).toBe(true);
-    expect(getStoreScope({ role: 'viewer', storeIds: [] })).toEqual({
+    expect(withStoreScope({ role: 'viewer', storeIds: [] })).toEqual({
       _id: { $in: [] }
+    });
+  });
+
+  it('never overwrites an existing _id filter when applying store scope', () => {
+    const assigned = id('store-1');
+    const filter = { _id: 'requested-store' };
+
+    expect(withStoreScope({ role: 'admin', storeIds: [] }, filter)).toEqual(filter);
+
+    const scoped = withStoreScope({ role: 'manager', storeIds: [assigned] }, filter);
+    expect(scoped).toEqual({
+      $and: [{ _id: 'requested-store' }, { _id: { $in: [assigned] } }]
     });
   });
 

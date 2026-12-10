@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
  * Connects Mongoose to MongoDB and verifies replica-set availability
  * so multi-document transactions can run safely.
  */
-export async function connectDb(uri, { requireReplicaSet = true } = {}) {
+export async function connectDb(uri, { requireReplicaSet = true, serverSelectionTimeoutMS = 5000 } = {}) {
   if (!uri) {
     throw new Error('MONGODB_URI is required to connect to MongoDB.');
   }
@@ -15,7 +15,7 @@ export async function connectDb(uri, { requireReplicaSet = true } = {}) {
 
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000
+      serverSelectionTimeoutMS
     });
   } catch (err) {
     if (err?.syscall === 'querySrv') {

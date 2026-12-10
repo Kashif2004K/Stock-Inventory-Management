@@ -14,7 +14,7 @@ export async function setupTestDb() {
 
   const externalUri = process.env.TEST_MONGODB_URI?.trim();
   if (externalUri) {
-    await connectDb(externalUri, { requireReplicaSet: true });
+    await connectDb(externalUri, { requireReplicaSet: true, serverSelectionTimeoutMS: 30000 });
     const dbName = mongoose.connection.db?.databaseName || '';
     if (!dbName.toLowerCase().includes('test') && process.env.ALLOW_NON_TEST_DB !== 'true') {
       await disconnectDb();
