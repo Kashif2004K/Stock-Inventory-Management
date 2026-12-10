@@ -12,7 +12,10 @@ const PERMISSIONS = {
   viewCatalog: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
   manageCatalog: ['owner', 'admin', 'manager'],
   viewInventory: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
-  postOpeningBalance: ['owner', 'admin', 'manager']
+  postOpeningBalance: ['owner', 'admin', 'manager'],
+  viewPurchasing: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
+  createPurchaseOrder: ['owner', 'admin', 'manager', 'clerk'],
+  receivePurchase: ['owner', 'admin', 'manager', 'clerk']
 };
 
 export function hasPermission(role, permission) {
@@ -44,8 +47,17 @@ export function canAccessStore(membership, storeId) {
  * silently widen to "any store in scope".
  */
 export function withStoreScope(membership, filter = {}) {
+  return withStoreFieldScope(membership, filter, '_id');
+}
+
+/**
+ * Same as `withStoreScope`, for collections that reference a store through a
+ * different field (`storeId`, `fromStoreId`, `toStoreId`). Comparing a document's
+ * own `_id` against store ids silently returns nothing.
+ */
+export function withStoreFieldScope(membership, filter = {}, field = 'storeId') {
   if (membership.role === 'owner' || membership.role === 'admin') return filter;
-  const scope = { _id: { $in: membership.storeIds } };
+  const scope = { [field]: { $in: membership.storeIds } };
   return Object.keys(filter).length === 0 ? scope : { $and: [filter, scope] };
 }
 

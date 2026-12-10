@@ -192,5 +192,33 @@ describe('M2 opening balances and the stock ledger', () => {
       .set('Idempotency-Key', randomUUID())
       .send(openingBalanceBody(otherStore.body.data.store.id, product.id));
     expect(outOfScope.status).toBe(404);
+
+    // Balances are scoped by storeId, not by the balance document's own _id.
+    const inScopeBalance = await owner
+      .post('/api/v1/inventory/opening-balances')
+      .set('Idempotency-Key', randomUUID())
+      .send(openingBalanceBody(store.id, product.id, { quantity: 3 }));
+    expect(inScopeBalance.status).toBe(201);
+    const otherBalance = await owner
+      .post('/api/v1/inventory/opening-balances')
+      .set('Idempotency-Key', randomUUID())
+      .send(openingBalanceBody(otherStore.body.data.store.id, product.id, { quantity: 7 }));
+    expect(otherBalance.status).toBe(201);
+
+    const managerBalances = await manager.get(
+      `/api/v1/inventory/balances?productId=${product.id}`
+    );
+    expect(managerBalances.status).toBe(200);
+    expect(managerBalances.body.data.balances).toHaveLength(1);
+    expect(managerBalances.body.data.balances[0]).toMatchObject({
+      storeId: store.id,
+      quantityOnHand: 3
+    });
+
+    const managerMovements = await manager.get(
+      `/api/v1/inventory/movements?productId=${product.id}`
+    );
+    expect(managerMovements.body.data.movements).toHaveLength(1);
+    expect(managerMovements.body.data.movements[0].storeId).toBe(store.id);
   });
 });

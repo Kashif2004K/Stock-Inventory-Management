@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, enforceBusinessAccess } from '../../middleware/authenticate.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
-import { requirePermission, withStoreScope } from '../../shared/auth/permissions.js';
+import { requirePermission, withStoreFieldScope } from '../../shared/auth/permissions.js';
 import { BusinessRuleError } from '../../shared/errors/AppError.js';
 import {
   objectIdSchema,
@@ -111,7 +111,7 @@ productRouter.get(
     const product = await findProductInBusiness(req.auth.business._id, productId);
 
     const balances = await StockBalance.find(
-      withStoreScope(req.auth.membership, {
+      withStoreFieldScope(req.auth.membership, {
         businessId: req.auth.business._id,
         productId: product._id
       })

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, enforceBusinessAccess } from '../../middleware/authenticate.js';
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
-import { requirePermission, withStoreScope } from '../../shared/auth/permissions.js';
+import { requirePermission, withStoreFieldScope, withStoreScope } from '../../shared/auth/permissions.js';
 import { ValidationError } from '../../shared/errors/AppError.js';
 import {
   objectIdSchema,
@@ -89,7 +89,7 @@ inventoryRouter.use(authenticate, enforceBusinessAccess);
  * honoured when the membership actually has scope on that store.
  */
 async function inventoryFilter(auth, { storeId, productId }) {
-  const filter = withStoreScope(auth.membership, { businessId: auth.business._id });
+  const filter = withStoreFieldScope(auth.membership, { businessId: auth.business._id });
   if (storeId) {
     const scoped = await Store.exists(
       withStoreScope(auth.membership, { _id: storeId, businessId: auth.business._id })

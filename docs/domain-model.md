@@ -79,5 +79,5 @@ All line-item documents forbid duplicate `productId` lines within a single docum
 
 ## Audit
 
-**AuditLog (append-only)** — `businessId`, `storeId?`, `actorUserId`, `action`, `entityType`, `entityId`, `before?`/`after?` (secrets and PII stripped), `requestId`, `ip?` (only with a defined retention policy), `createdAt` (immutable).
+**AuditLog (append-only)** — `businessId`, `storeId?`, `actorUserId`, `action`, `entityType`, `entityId`, `summary?`, `before?`/`after?` (secrets and PII stripped), `requestId`, `ip?` (only with a defined retention policy), `createdAt` (immutable). Workflows write their audit entry in the same transaction as the business change.
 - Index: `{businessId, createdAt: -1}` and `{businessId, entityType, entityId, createdAt: -1}`.

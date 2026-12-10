@@ -10,9 +10,16 @@ import { TeamPage } from '../routes/TeamPage.jsx';
 import { ProductsPage } from '../routes/ProductsPage.jsx';
 import { SuppliersPage } from '../routes/SuppliersPage.jsx';
 import { InventoryPage } from '../routes/InventoryPage.jsx';
+import { PurchaseOrdersPage } from '../routes/PurchaseOrdersPage.jsx';
 import { SettingsPage } from '../routes/SettingsPage.jsx';
 
-const IMPLEMENTED_PATHS = new Set(['/products', '/suppliers', '/inventory', '/settings']);
+const IMPLEMENTED_PATHS = new Set([
+  '/products',
+  '/suppliers',
+  '/inventory',
+  '/purchase-orders',
+  '/settings'
+]);
 
 export function App() {
   const sectionRoutes = NAV_ITEMS.filter(
@@ -35,6 +42,7 @@ export function App() {
               <Route path="/products" element={<ProductsPage />} />
               <Route path="/suppliers" element={<SuppliersPage />} />
               <Route path="/inventory" element={<InventoryPage />} />
+              <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               {sectionRoutes.map((item) => (
                 <Route

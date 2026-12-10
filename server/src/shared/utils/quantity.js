@@ -37,6 +37,12 @@ export function roundHalfUp(value) {
   return Math.round(value);
 }
 
+/** Snaps a quantity to the precision the unit allows, removing IEEE-754 accumulation noise. */
+export function roundToScale(value, unitOfMeasure) {
+  const factor = 10 ** unitScale(unitOfMeasure);
+  return Math.round(value * factor) / factor;
+}
+
 export function isIntegerMinorUnits(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
