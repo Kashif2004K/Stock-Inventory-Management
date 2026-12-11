@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../lib/apiClient.js';
 import { useAuth } from '../app/useAuth.js';
-import { formatDateTime, formatMoney, parseMoneyToMinor } from '../lib/format.js';
+import {
+  formatDateTime,
+  formatMoney,
+  formatMoneyInput,
+  parseMoneyToMinor
+} from '../lib/format.js';
 
 const WRITE_ROLES = ['owner', 'admin', 'manager', 'clerk'];
 const STATUSES = ['draft', 'submitted', 'partially_received', 'received', 'cancelled'];
@@ -38,12 +43,17 @@ export function PurchaseOrdersPage() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [expandedId, setExpandedId] = useState('');
+  const [expanded, setExpanded] = useState({ id: '', mode: 'view' });
   const [receiptInputs, setReceiptInputs] = useState({});
   const [notice, setNotice] = useState('');
   const [formError, setFormError] = useState('');
   const [pending, setPending] = useState(false);
   const [lines, setLines] = useState([emptyLine()]);
+  const [formStoreId, setFormStoreId] = useState('');
+  const [formSupplierId, setFormSupplierId] = useState('');
+  const [taxInput, setTaxInput] = useState('0.00');
+  const [discountInput, setDiscountInput] = useState('0.00');
+  const [editing, setEditing] = useState(null);
 
   const load = useCallback(async () => {
     setState((prev) => ({ ...prev, status: 'loading', error: '' }));
@@ -84,13 +94,49 @@ export function PurchaseOrdersPage() {
     );
   }
 
-  async function handleCreate(event) {
+  function resetForm() {
+    setLines([emptyLine()]);
+    setEditing(null);
+    setFormStoreId('');
+    setFormSupplierId('');
+    setTaxInput('0.00');
+    setDiscountInput('0.00');
+  }
+
+  function startEdit(order) {
+    setEditing({ id: order.id, orderNumber: order.orderNumber });
+    setFormStoreId(order.storeId);
+    setFormSupplierId(order.supplierId);
+    setTaxInput(formatMoneyInput(order.taxTotal));
+    setDiscountInput(formatMoneyInput(order.discountTotal));
+    setLines(
+      order.items.map((item) => ({
+        key: crypto.randomUUID(),
+        productId: item.productId,
+        quantity: String(item.orderedQty),
+        unitCost: formatMoneyInput(item.unitCost)
+      }))
+    );
+    setFormError('');
+    setNotice('');
+    setExpanded({ id: '', mode: 'view' });
+    document.getElementById('po-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function handleSaveOrder(event) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const formData = new FormData(form);
 
     setFormError('');
     setNotice('');
+
+    if (!formStoreId) {
+      setFormError('Choose a store.');
+      return;
+    }
+    if (!formSupplierId) {
+      setFormError('Choose a supplier.');
+      return;
+    }
 
     const items = [];
     for (const line of lines) {
@@ -111,8 +157,8 @@ export function PurchaseOrdersPage() {
       items.push({ productId: line.productId, quantity, unitCost });
     }
 
-    const taxTotal = parseMoneyToMinor(formData.get('taxTotal') || '0');
-    const discountTotal = parseMoneyToMinor(formData.get('discountTotal') || '0');
+    const taxTotal = parseMoneyToMinor(taxInput);
+    const discountTotal = parseMoneyToMinor(discountInput);
     if (taxTotal === null || discountTotal === null) {
       setFormError('Tax and discount must be amounts like 0.00.');
       return;
@@ -120,21 +166,17 @@ export function PurchaseOrdersPage() {
 
     setPending(true);
     try {
-      const response = await apiRequest('/purchase-orders', {
-        method: 'POST',
-        body: {
-          storeId: formData.get('storeId'),
-          supplierId: formData.get('supplierId'),
-          items,
-          taxTotal,
-          discountTotal
-        }
-      });
-      setNotice(
-        `Draft ${response.data.purchaseOrder.orderNumber} created. Submit it when it is ready to receive.`
-      );
-      setLines([emptyLine()]);
-      form.reset();
+      const body = { storeId: formStoreId, supplierId: formSupplierId, items, taxTotal, discountTotal };
+      if (editing) {
+        await apiRequest(`/purchase-orders/${editing.id}`, { method: 'PATCH', body });
+        setNotice(`${editing.orderNumber} updated. Submit it when it is ready to receive.`);
+      } else {
+        const response = await apiRequest('/purchase-orders', { method: 'POST', body });
+        setNotice(
+          `Draft ${response.data.purchaseOrder.orderNumber} created. Submit it when it is ready to receive.`
+        );
+      }
+      resetForm();
       setPage(1);
       await load();
     } catch (error) {
@@ -153,7 +195,8 @@ export function PurchaseOrdersPage() {
       setNotice(
         `${response.data.purchaseOrder.orderNumber} is now ${response.data.purchaseOrder.status.replace('_', ' ')}.`
       );
-      if (action === 'receive') setExpandedId('');
+      if (action === 'receive' || action === 'cancel') setExpanded({ id: '', mode: 'view' });
+      if (editing && editing.id === order.id && action !== 'receive') resetForm();
       await load();
     } catch (error) {
       setFormError(error.message);
@@ -162,15 +205,38 @@ export function PurchaseOrdersPage() {
     }
   }
 
+  function toggleView(order) {
+    setExpanded((prev) =>
+      prev.id === order.id && prev.mode === 'view'
+        ? { id: '', mode: 'view' }
+        : { id: order.id, mode: 'view' }
+    );
+    setFormError('');
+    setNotice('');
+  }
+
   function openReceive(order) {
     const next = {};
     for (const item of order.items) {
       if (item.remainingQty > 0) next[item.productId] = String(item.remainingQty);
     }
     setReceiptInputs(next);
-    setExpandedId((prev) => (prev === order.id ? '' : order.id));
+    setExpanded((prev) =>
+      prev.id === order.id && prev.mode === 'receive'
+        ? { id: '', mode: 'view' }
+        : { id: order.id, mode: 'receive' }
+    );
     setFormError('');
     setNotice('');
+  }
+
+  function handleCancel(order) {
+    const message =
+      order.receipts.length > 0
+        ? `Cancel ${order.orderNumber}? Remaining unreceived quantities will be closed; received quantities and receipt history are kept. This cannot be undone.`
+        : `Cancel ${order.orderNumber}? This cannot be undone.`;
+    if (!window.confirm(message)) return;
+    runAction(order, 'cancel', `/purchase-orders/${order.id}/cancel`, { method: 'POST' });
   }
 
   async function handleReceive(event, order) {
@@ -295,21 +361,20 @@ export function PurchaseOrdersPage() {
                     currency={currency}
                     canWrite={canWrite}
                     pending={pending}
-                    expanded={expandedId === order.id}
+                    expanded={expanded.id === order.id}
+                    receiving={expanded.id === order.id && expanded.mode === 'receive'}
                     receiptInputs={receiptInputs}
                     setReceiptInputs={setReceiptInputs}
-                    onToggle={() => openReceive(order)}
+                    onView={() => toggleView(order)}
+                    onReceiveToggle={() => openReceive(order)}
                     onReceive={(event) => handleReceive(event, order)}
+                    onEdit={() => startEdit(order)}
                     onSubmit={() =>
                       runAction(order, 'submit', `/purchase-orders/${order.id}/submit`, {
                         method: 'POST'
                       })
                     }
-                    onCancel={() =>
-                      runAction(order, 'cancel', `/purchase-orders/${order.id}/cancel`, {
-                        method: 'POST'
-                      })
-                    }
+                    onCancel={() => handleCancel(order)}
                   />
                 ))}
               </tbody>
@@ -343,18 +408,25 @@ export function PurchaseOrdersPage() {
       </section>
 
       {canWrite && (
-        <section className="card" aria-labelledby="new-po-heading">
-          <h2 id="new-po-heading">New purchase order (draft)</h2>
+        <section className="card" aria-labelledby="new-po-heading" id="po-form">
+          <h2 id="new-po-heading">
+            {editing ? `Edit draft ${editing.orderNumber}` : 'New purchase order (draft)'}
+          </h2>
           {state.stores.length === 0 || state.suppliers.length === 0 || state.products.length === 0 ? (
             <p className="muted">
               Add at least one active store, supplier, and product before creating an order.
             </p>
           ) : (
-            <form className="form-stack" onSubmit={handleCreate}>
+            <form className="form-stack" onSubmit={handleSaveOrder}>
               <div className="form-grid">
                 <label>
                   Store
-                  <select name="storeId" required defaultValue="">
+                  <select
+                    name="storeId"
+                    required
+                    value={formStoreId}
+                    onChange={(event) => setFormStoreId(event.target.value)}
+                  >
                     <option value="" disabled>
                       Select a store
                     </option>
@@ -367,7 +439,12 @@ export function PurchaseOrdersPage() {
                 </label>
                 <label>
                   Supplier
-                  <select name="supplierId" required defaultValue="">
+                  <select
+                    name="supplierId"
+                    required
+                    value={formSupplierId}
+                    onChange={(event) => setFormSupplierId(event.target.value)}
+                  >
                     <option value="" disabled>
                       Select a supplier
                     </option>
@@ -478,17 +555,42 @@ export function PurchaseOrdersPage() {
                 </button>
                 <label>
                   Tax ({currency})
-                  <input name="taxTotal" inputMode="decimal" defaultValue="0.00" />
+                  <input
+                    name="taxTotal"
+                    inputMode="decimal"
+                    value={taxInput}
+                    onChange={(event) => setTaxInput(event.target.value)}
+                  />
                 </label>
                 <label>
                   Discount ({currency})
-                  <input name="discountTotal" inputMode="decimal" defaultValue="0.00" />
+                  <input
+                    name="discountTotal"
+                    inputMode="decimal"
+                    value={discountInput}
+                    onChange={(event) => setDiscountInput(event.target.value)}
+                  />
                 </label>
               </div>
 
-              <button type="submit" className="btn btn-primary" disabled={pending}>
-                {pending ? 'Creating...' : 'Create draft'}
-              </button>
+              <div className="row-actions">
+                <button type="submit" className="btn btn-primary" disabled={pending}>
+                  {pending ? 'Saving...' : editing ? 'Save draft changes' : 'Create draft'}
+                </button>
+                {editing && (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={pending}
+                    onClick={() => {
+                      resetForm();
+                      setFormError('');
+                    }}
+                  >
+                    Cancel edit
+                  </button>
+                )}
+              </div>
             </form>
           )}
         </section>
@@ -503,15 +605,19 @@ function OrderRows({
   canWrite,
   pending,
   expanded,
+  receiving,
   receiptInputs,
   setReceiptInputs,
-  onToggle,
+  onView,
+  onReceiveToggle,
   onReceive,
+  onEdit,
   onCancel,
   onSubmit
 }) {
   const receivable = canWrite && RECEIVABLE.includes(order.status);
   const cancellable = canWrite && CANCELLABLE.includes(order.status);
+  const editable = canWrite && order.status === 'draft';
 
   return (
     <>
@@ -534,14 +640,34 @@ function OrderRows({
         <td>{formatDateTime(order.createdAt)}</td>
         <td>
           <div className="row-actions">
-            {order.status === 'draft' && canWrite && (
-              <button type="button" className="btn" disabled={pending} onClick={onSubmit}>
-                Submit
-              </button>
+            <button
+              type="button"
+              className="btn"
+              aria-expanded={expanded}
+              disabled={pending}
+              onClick={onView}
+            >
+              {expanded && !receiving ? 'Close' : 'Details'}
+            </button>
+            {editable && (
+              <>
+                <button type="button" className="btn" disabled={pending} onClick={onEdit}>
+                  Edit
+                </button>
+                <button type="button" className="btn" disabled={pending} onClick={onSubmit}>
+                  Submit
+                </button>
+              </>
             )}
             {receivable && (
-              <button type="button" className="btn" disabled={pending} onClick={onToggle}>
-                {expanded ? 'Close' : 'Receive'}
+              <button
+                type="button"
+                className="btn"
+                aria-expanded={expanded && receiving}
+                disabled={pending}
+                onClick={onReceiveToggle}
+              >
+                {expanded && receiving ? 'Close' : 'Receive'}
               </button>
             )}
             {cancellable && (
@@ -549,17 +675,16 @@ function OrderRows({
                 Cancel
               </button>
             )}
-            {!receivable && !cancellable && order.status !== 'draft' && (
-              <span className="muted">—</span>
-            )}
           </div>
         </td>
       </tr>
       {expanded && (
         <tr>
           <td colSpan={8}>
-            <form className="receive-panel" onSubmit={onReceive}>
-              <h3>Receive against {order.orderNumber}</h3>
+            <div className="order-detail">
+              <h3>
+                {order.orderNumber} — {order.supplierName} at {order.storeName}
+              </h3>
               <table className="data-table">
                 <thead>
                   <tr>
@@ -567,7 +692,8 @@ function OrderRows({
                     <th scope="col">Ordered</th>
                     <th scope="col">Received</th>
                     <th scope="col">Remaining</th>
-                    <th scope="col">Receive now</th>
+                    <th scope="col">Unit cost</th>
+                    <th scope="col">Line total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -585,60 +711,100 @@ function OrderRows({
                       <td>
                         {item.remainingQty} {item.unitOfMeasure}
                       </td>
-                      <td>
-                        <input
-                          aria-label={`Receive quantity for ${item.productSku}`}
-                          type="number"
-                          min="0"
-                          max={item.remainingQty}
-                          step={item.unitOfMeasure === 'piece' ? '1' : '0.001'}
-                          value={receiptInputs[item.productId] ?? ''}
-                          disabled={item.remainingQty <= 0}
-                          onChange={(event) =>
-                            setReceiptInputs((prev) => ({
-                              ...prev,
-                              [item.productId]: event.target.value
-                            }))
-                          }
-                        />
-                      </td>
+                      <td>{formatMoney(item.unitCost, currency)}</td>
+                      <td>{formatMoney(item.lineTotal, currency)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <label>
-                Receipt note
-                <input name="note" maxLength={500} placeholder="Delivery note or remarks" />
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={pending}>
-                {pending ? 'Recording...' : 'Record receipt'}
-              </button>
-            </form>
 
-            {order.receipts.length > 0 && (
-              <div className="receipt-history">
-                <h4>Receipt history</h4>
-                <ul>
-                  {order.receipts.map((receipt) => (
-                    <li key={receipt.id}>
-                      <span className="mono">{receipt.receiptNumber}</span> ·{' '}
-                      {formatDateTime(receipt.receivedAt)} ·{' '}
-                      {receipt.items
-                        .map((line) => {
-                          const item = order.items.find(
-                            (entry) => entry.productId === line.productId
-                          );
-                          return `${line.receivedQty} ${item?.unitOfMeasure || ''} ${
-                            item?.productSku || line.productId
-                          } @ ${formatMoney(line.unitCost, currency)}`;
-                        })
-                        .join(' · ')}
-                      {receipt.note ? ` — ${receipt.note}` : ''}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              <p className="muted">
+                Subtotal {formatMoney(order.subtotal, currency)} · Tax{' '}
+                {formatMoney(order.taxTotal, currency)} · Discount{' '}
+                {formatMoney(order.discountTotal, currency)} · Total{' '}
+                <strong>{formatMoney(order.grandTotal, currency)}</strong>
+              </p>
+              <p className="muted">
+                Created {formatDateTime(order.createdAt)}
+                {order.submittedAt && ` · Submitted ${formatDateTime(order.submittedAt)}`}
+                {order.receivedAt && ` · Fully received ${formatDateTime(order.receivedAt)}`}
+                {order.cancelledAt && ` · Cancelled ${formatDateTime(order.cancelledAt)}`}
+              </p>
+
+              {order.receipts.length > 0 && (
+                <div className="receipt-history">
+                  <h4>Receipt history</h4>
+                  <ul>
+                    {order.receipts.map((receipt) => (
+                      <li key={receipt.id}>
+                        <span className="mono">{receipt.receiptNumber}</span> ·{' '}
+                        {formatDateTime(receipt.receivedAt)} ·{' '}
+                        {receipt.items
+                          .map((line) => {
+                            const item = order.items.find(
+                              (entry) => entry.productId === line.productId
+                            );
+                            return `${line.receivedQty} ${item?.unitOfMeasure || ''} ${
+                              item?.productSku || line.productId
+                            } @ ${formatMoney(line.unitCost, currency)}`;
+                          })
+                          .join(' · ')}
+                        {receipt.note ? ` — ${receipt.note}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {receiving && receivable && (
+                <form className="receive-panel" onSubmit={onReceive}>
+                  <h3>Receive against {order.orderNumber}</h3>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Product</th>
+                        <th scope="col">Remaining</th>
+                        <th scope="col">Receive now</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {order.items.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            {item.productSku} — {item.productName} ({item.unitOfMeasure})
+                          </td>
+                          <td>{item.remainingQty}</td>
+                          <td>
+                            <input
+                              aria-label={`Receive quantity for ${item.productSku}`}
+                              type="number"
+                              min="0"
+                              max={item.remainingQty}
+                              step={item.unitOfMeasure === 'piece' ? '1' : '0.001'}
+                              value={receiptInputs[item.productId] ?? ''}
+                              disabled={item.remainingQty <= 0}
+                              onChange={(event) =>
+                                setReceiptInputs((prev) => ({
+                                  ...prev,
+                                  [item.productId]: event.target.value
+                                }))
+                              }
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <label>
+                    Receipt note
+                    <input name="note" maxLength={500} placeholder="Delivery note or remarks" />
+                  </label>
+                  <button type="submit" className="btn btn-primary" disabled={pending}>
+                    {pending ? 'Recording...' : 'Record receipt'}
+                  </button>
+                </form>
+              )}
+            </div>
           </td>
         </tr>
       )}

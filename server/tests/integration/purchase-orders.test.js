@@ -243,6 +243,20 @@ describe('M3 purchase orders and receiving', () => {
       );
       expect(afterReplay.body.data.balances[0].quantityOnHand).toBe(6);
 
+      // Reusing the key with a different payload must be refused, not replayed.
+      const keyReuse = await owner
+        .post(`/api/v1/purchase-orders/${order.id}/receive`)
+        .set('Idempotency-Key', partialKey)
+        .send({ items: [{ productId: catalog.beans.id, receivedQty: 1 }] });
+      expect(keyReuse.status).toBe(409);
+      expect(keyReuse.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+
+      const missingKey = await owner
+        .post(`/api/v1/purchase-orders/${order.id}/receive`)
+        .send({ items: [{ productId: catalog.beans.id, receivedQty: 1 }] });
+      expect(missingKey.status).toBe(400);
+      expect(missingKey.body.error.code).toBe('VALIDATION_ERROR');
+
       const overReceipt = await owner
         .post(`/api/v1/purchase-orders/${order.id}/receive`)
         .set('Idempotency-Key', randomUUID())
@@ -404,6 +418,11 @@ describe('M3 purchase orders and receiving', () => {
         .post('/api/v1/purchase-orders')
         .send({ ...orderBody(catalog), storeId: otherStore.body.data.store.id });
       const outOfScopeId = outOfScopeOrder.body.data.purchaseOrder.id;
+
+      const createDenied = await clerk
+        .post('/api/v1/purchase-orders')
+        .send({ ...orderBody(catalog), storeId: otherStore.body.data.store.id });
+      expect(createDenied.status).toBe(404);
 
       const patchDenied = await clerk
         .patch(`/api/v1/purchase-orders/${outOfScopeId}`)

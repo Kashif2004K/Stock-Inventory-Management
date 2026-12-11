@@ -503,6 +503,28 @@ a {
   font: inherit;
 }
 
+.order-detail {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.order-detail h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.order-detail .receive-panel {
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+
 .receive-panel {
   display: grid;
   gap: 0.75rem;

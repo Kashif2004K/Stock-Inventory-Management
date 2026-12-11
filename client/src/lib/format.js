@@ -13,6 +13,11 @@ export function formatMoney(minorUnits, currency = 'USD') {
   }
 }
 
+/** Renders integer minor units for a money input, e.g. 1234 -> "12.34". */
+export function formatMoneyInput(minorUnits) {
+  return (Number.isFinite(minorUnits) ? minorUnits / 100 : 0).toFixed(2);
+}
+
 /** Accepts "12.34" and returns 1234 minor units, or null when the input is invalid/empty. */
 export function parseMoneyToMinor(input) {
   const value = String(input ?? '').trim();
