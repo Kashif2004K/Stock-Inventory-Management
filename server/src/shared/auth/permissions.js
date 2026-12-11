@@ -69,6 +69,22 @@ export function withStoreFieldScope(membership, filter = {}, field = 'storeId') 
   return Object.keys(filter).length === 0 ? scope : { $and: [filter, scope] };
 }
 
+/**
+ * Transfers reference two stores. Reads are visible when either the source or
+ * destination store is in scope; action-specific checks use `withStoreFieldScope`
+ * with `fromStoreId`/`toStoreId` so approvals and receipts stay one-sided.
+ */
+export function withTransferScope(membership, filter = {}) {
+  if (membership.role === 'owner' || membership.role === 'admin') return filter;
+  const scope = {
+    $or: [
+      { fromStoreId: { $in: membership.storeIds } },
+      { toStoreId: { $in: membership.storeIds } }
+    ]
+  };
+  return Object.keys(filter).length === 0 ? scope : { $and: [filter, scope] };
+}
+
 export function canInviteRole(actorMembership, targetRole, storeIds) {
   const { role, storeIds: assignedStoreIds } = actorMembership;
   if (targetRole === 'owner') return false;

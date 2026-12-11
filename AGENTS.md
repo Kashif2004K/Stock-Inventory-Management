@@ -105,7 +105,7 @@ server/src/   config/ middleware/ modules/<domain>/ shared/{errors,validation,ut
 server/tests/
 ```
 
-Backend modules: `auth`, `businesses`, `stores`, `users`, `products` (+ `categories`), `suppliers`, `inventory` (including standalone movement reversal), `purchase-orders`, `adjustments`, `audit` (implemented through M4 adjustments); `transfers`, `stock-counts`, `reports` (planned). Each holds routes, controller/service, model, validation schema, and tests as needed; don't create empty layers to match a diagram.
+Backend modules: `auth`, `businesses`, `stores`, `users`, `products` (+ `categories`), `suppliers`, `inventory` (including standalone movement reversal), `purchase-orders`, `adjustments`, `stock-counts`, `transfers`, `audit` (implemented through M4); `reports` (planned). Each holds routes, controller/service, model, validation schema, and tests as needed; don't create empty layers to match a diagram.
 
 - `createApp()` in `server/src/app.js` builds Express without side effects (no DB connect or `listen`) so tests can import it directly. It also enforces `Origin` checks against `CLIENT_ORIGIN` on all non-`GET`/`HEAD`/`OPTIONS` requests.
 - Store scoping goes through `withStoreScope(membership, filter)` in `server/src/shared/auth/permissions.js` for collections whose own `_id` *is* the store (`Store`), and `withStoreFieldScope(membership, filter, 'storeId')` for collections that reference a store (`StockBalance`, `StockMovement`, `PurchaseOrder`, transfers). Never spread `{ _id: { $in: storeIds } }` into a filter that already has an `_id` — it overwrites it and turns a single-store lookup into "any store in scope" (a real authorization bug fixed in M1). Using the `_id` form on a `storeId`-scoped collection silently returns nothing.

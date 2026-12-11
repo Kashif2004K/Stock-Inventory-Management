@@ -17,6 +17,8 @@ import { supplierRouter } from './modules/suppliers/supplier.routes.js';
 import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { purchaseOrderRouter } from './modules/purchase-orders/purchase-order.routes.js';
 import { adjustmentRouter } from './modules/adjustments/adjustment.routes.js';
+import { stockCountRouter } from './modules/stock-counts/stock-count.routes.js';
+import { transferRouter } from './modules/transfers/transfer.routes.js';
 
 /**
  * Builds the Express application without side effects (no DB connect or listen).
@@ -81,6 +83,8 @@ export function createApp({
   apiV1.use('/inventory', inventoryRouter);
   apiV1.use('/purchase-orders', purchaseOrderRouter);
   apiV1.use('/adjustments', adjustmentRouter);
+  apiV1.use('/stock-counts', stockCountRouter);
+  apiV1.use('/transfers', transferRouter);
 
   app.use('/api/v1', apiV1);
 
