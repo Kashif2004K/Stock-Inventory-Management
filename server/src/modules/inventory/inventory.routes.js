@@ -14,7 +14,11 @@ import { Product } from '../products/models/Product.js';
 import { Store } from '../stores/models/Store.js';
 import { StockBalance } from './models/StockBalance.js';
 import { StockMovement } from './models/StockMovement.js';
-import { createOpeningBalances, serializeMovement } from './inventory.service.js';
+import {
+  createOpeningBalances,
+  reverseStockMovement,
+  serializeMovement
+} from './inventory.service.js';
 import { requireIdempotencyKey, runIdempotent } from './idempotency.js';
 
 const balancesQuerySchema = z
@@ -46,6 +50,12 @@ const movementsQuerySchema = z
       .optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional()
+  })
+  .strict();
+
+const reverseMovementSchema = z
+  .object({
+    note: z.string().trim().max(500).optional().default('')
   })
   .strict();
 
@@ -195,6 +205,16 @@ inventoryRouter.get(
     const productsById = new Map(products.map((product) => [product._id.toString(), product]));
     const storesById = new Map(stores.map((store) => [store._id.toString(), store]));
 
+    const reversals = await StockMovement.find({
+      businessId: req.auth.business._id,
+      reversesMovementId: { $in: movements.map((movement) => movement._id) }
+    })
+      .select('reversesMovementId')
+      .lean();
+    const reversedIds = new Set(
+      reversals.map((reversal) => reversal.reversesMovementId.toString())
+    );
+
     res.json({
       success: true,
       data: {
@@ -203,6 +223,7 @@ inventoryRouter.get(
           const store = storesById.get(movement.storeId.toString());
           return {
             ...serializeMovement(movement),
+            isReversed: reversedIds.has(movement._id.toString()),
             storeName: store?.name || '',
             storeCode: store?.code || '',
             productName: product?.name || '',
@@ -247,6 +268,45 @@ inventoryRouter.post(
           meta: { replayed: false }
         };
         return { status: 201, body };
+      }
+    });
+
+    const body = result.replayed
+      ? { ...result.body, meta: { ...result.body.meta, replayed: true } }
+      : result.body;
+    res.status(result.status).json(body);
+  })
+);
+
+inventoryRouter.post(
+  '/movements/:movementId/reverse',
+  requirePermission('reverseMovement'),
+  asyncHandler(async (req, res) => {
+    const movementId = objectIdSchema.parse(req.params.movementId);
+    const idempotencyKey = requireIdempotencyKey(req);
+    const input = reverseMovementSchema.parse(req.body ?? {});
+
+    const result = await runIdempotent({
+      businessId: req.auth.business._id,
+      key: idempotencyKey,
+      method: 'POST',
+      route: `/inventory/movements/${movementId}/reverse`,
+      payload: input,
+      handler: async () => {
+        const movement = await reverseStockMovement({
+          auth: req.auth,
+          movementId,
+          note: input.note,
+          idempotencyKey
+        });
+        return {
+          status: 201,
+          body: {
+            success: true,
+            data: { movement: serializeMovement(movement) },
+            meta: { replayed: false }
+          }
+        };
       }
     });
 

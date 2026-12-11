@@ -11,6 +11,7 @@ import { ProductsPage } from '../routes/ProductsPage.jsx';
 import { SuppliersPage } from '../routes/SuppliersPage.jsx';
 import { InventoryPage } from '../routes/InventoryPage.jsx';
 import { PurchaseOrdersPage } from '../routes/PurchaseOrdersPage.jsx';
+import { AdjustmentsPage } from '../routes/AdjustmentsPage.jsx';
 import { SettingsPage } from '../routes/SettingsPage.jsx';
 
 const IMPLEMENTED_PATHS = new Set([
@@ -18,6 +19,7 @@ const IMPLEMENTED_PATHS = new Set([
   '/suppliers',
   '/inventory',
   '/purchase-orders',
+  '/adjustments',
   '/settings'
 ]);
 
@@ -43,6 +45,7 @@ export function App() {
               <Route path="/suppliers" element={<SuppliersPage />} />
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
+              <Route path="/adjustments" element={<AdjustmentsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               {sectionRoutes.map((item) => (
                 <Route

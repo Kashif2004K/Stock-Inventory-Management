@@ -4,10 +4,12 @@ import { useAuth } from '../app/useAuth.js';
 import { formatMoney, formatDateTime, parseMoneyToMinor } from '../lib/format.js';
 
 const POST_ROLES = ['owner', 'admin', 'manager'];
+const REVERSIBLE_TYPES = ['opening', 'adjustment_in', 'adjustment_out'];
 
 export function InventoryPage() {
   const { auth } = useAuth();
   const canPost = POST_ROLES.includes(auth.membership.role);
+  const canReverse = canPost;
   const currency = auth.business.currency;
 
   const [state, setState] = useState({
@@ -97,6 +99,38 @@ export function InventoryPage() {
         `Recorded ${response.data.movements.length} opening movement(s). Average cost is now shown in the table.`
       );
       form.reset();
+      await load();
+    } catch (error) {
+      setFormError(error.message);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleReverse(movement) {
+    const label = `${movement.movementType} of ${movement.quantityDelta} ${movement.unitOfMeasure} for ${movement.sku}`;
+    if (
+      !window.confirm(
+        `Reverse this movement?\n\n${label}\n\nA compensating movement is written; the original stays immutable.`
+      )
+    ) {
+      return;
+    }
+    const note = window.prompt('Reason for reversing (optional):', '');
+    if (note === null) return;
+
+    setFormError('');
+    setNotice('');
+    setPending(true);
+    try {
+      const response = await apiRequest(`/inventory/movements/${movement.id}/reverse`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: { note }
+      });
+      setNotice(
+        `Reversal posted: ${response.data.movement.movementType} of ${response.data.movement.quantityDelta} ${movement.unitOfMeasure}.`
+      );
       await load();
     } catch (error) {
       setFormError(error.message);
@@ -199,6 +233,8 @@ export function InventoryPage() {
           <p className="muted">
             The stock ledger is append-only. Corrections are new movements, never edits.
           </p>
+          {formError && <p className="form-error" role="alert">{formError}</p>}
+          {notice && <p role="status">{notice}</p>}
           {state.movements.length === 0 && <p className="muted">No movements recorded yet.</p>}
           {state.movements.length > 0 && (
             <div className="table-wrap">
@@ -212,6 +248,7 @@ export function InventoryPage() {
                     <th scope="col">Change</th>
                     <th scope="col">Balance after</th>
                     <th scope="col">Unit cost</th>
+                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -231,6 +268,24 @@ export function InventoryPage() {
                         {movement.balanceAfter} {movement.unitOfMeasure}
                       </td>
                       <td>{formatMoney(movement.unitCost, currency)}</td>
+                      <td>
+                        {canReverse &&
+                        REVERSIBLE_TYPES.includes(movement.movementType) &&
+                        !movement.isReversed ? (
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={pending}
+                            onClick={() => handleReverse(movement)}
+                          >
+                            Reverse
+                          </button>
+                        ) : movement.isReversed ? (
+                          <span className="muted">Reversed</span>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

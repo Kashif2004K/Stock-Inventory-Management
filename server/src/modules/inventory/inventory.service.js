@@ -1,12 +1,15 @@
 import mongoose from 'mongoose';
 import { BusinessRuleError, ConflictError, NotFoundError } from '../../shared/errors/AppError.js';
 import { hasValidScale, isIntegerMinorUnits } from '../../shared/utils/quantity.js';
-import { withStoreScope } from '../../shared/auth/permissions.js';
+import { withStoreFieldScope, withStoreScope } from '../../shared/auth/permissions.js';
 import { Product } from '../products/models/Product.js';
 import { Store } from '../stores/models/Store.js';
+import { recordAudit } from '../audit/audit.service.js';
 import { StockBalance } from './models/StockBalance.js';
 import { StockMovement } from './models/StockMovement.js';
 import { nextAverageCost } from './costing.js';
+
+const REVERSIBLE_MOVEMENT_TYPES = ['opening', 'adjustment_in', 'adjustment_out'];
 
 export function serializeMovement(movement) {
   return {
@@ -19,6 +22,9 @@ export function serializeMovement(movement) {
     balanceAfter: movement.balanceAfter,
     sourceType: movement.sourceType,
     sourceId: movement.sourceId ? movement.sourceId.toString() : null,
+    reversesMovementId: movement.reversesMovementId
+      ? movement.reversesMovementId.toString()
+      : null,
     occurredAt: movement.occurredAt.toISOString(),
     note: movement.note || ''
   };
@@ -53,6 +59,7 @@ export async function postStockMovement({
   sourceId = null,
   sourceLineId = null,
   idempotencyKey = null,
+  reversesMovementId = null,
   performedBy,
   occurredAt = new Date(),
   note = '',
@@ -150,6 +157,7 @@ export async function postStockMovement({
         sourceId,
         sourceLineId,
         idempotencyKey,
+        reversesMovementId,
         performedBy,
         occurredAt,
         note
@@ -159,6 +167,93 @@ export async function postStockMovement({
   );
 
   return movement;
+}
+
+/**
+ * Reverses a standalone movement by posting one compensating movement.
+ * Document-backed movements (purchase receipts, transfers, counts) are never
+ * reversed directly so the document totals cannot drift from the ledger.
+ */
+export async function reverseStockMovement({ auth, movementId, note = '', idempotencyKey }) {
+  const businessId = auth.business._id;
+
+  return runInTransaction(async (session) => {
+    const movement = await StockMovement.findOne(
+      withStoreFieldScope(auth.membership, { _id: movementId, businessId })
+    ).session(session);
+    if (!movement) throw new NotFoundError('Stock movement not found.');
+
+    if (!REVERSIBLE_MOVEMENT_TYPES.includes(movement.movementType)) {
+      throw new BusinessRuleError(
+        'Only standalone opening or adjustment movements can be reversed. Corrections for document-backed movements must go through their document.',
+        'MOVEMENT_NOT_REVERSIBLE',
+        { movementType: movement.movementType, sourceType: movement.sourceType }
+      );
+    }
+
+    const alreadyReversed = await StockMovement.findOne({
+      businessId,
+      reversesMovementId: movement._id
+    })
+      .session(session)
+      .lean();
+    if (alreadyReversed) {
+      throw new ConflictError('This movement has already been reversed.', 'MOVEMENT_ALREADY_REVERSED', {
+        reversalMovementId: alreadyReversed._id.toString()
+      });
+    }
+
+    const product = await Product.findOne({ _id: movement.productId, businessId }).session(session);
+    if (!product) throw new NotFoundError('The product for this movement no longer exists.');
+
+    const quantityDelta = -movement.quantityDelta;
+    const movementType = quantityDelta > 0 ? 'adjustment_in' : 'adjustment_out';
+
+    let reversal;
+    try {
+      reversal = await postStockMovement({
+        businessId,
+        storeId: movement.storeId,
+        product,
+        quantityDelta,
+        unitCost: movement.unitCost,
+        movementType,
+        sourceType: 'movement_reversal',
+        sourceId: movement._id,
+        sourceLineId: movement._id.toString(),
+        idempotencyKey,
+        reversesMovementId: movement._id,
+        performedBy: auth.user._id,
+        note,
+        session
+      });
+    } catch (error) {
+      if (error?.code === 11000) {
+        throw new ConflictError(
+          'This movement has already been reversed.',
+          'MOVEMENT_ALREADY_REVERSED'
+        );
+      }
+      throw error;
+    }
+
+    await recordAudit(
+      {
+        businessId,
+        storeId: movement.storeId,
+        actorUserId: auth.user._id,
+        action: 'inventory.movement_reversed',
+        entityType: 'StockMovement',
+        entityId: movement._id,
+        summary: `Reversed ${movement.movementType} movement; posted ${movementType} of ${quantityDelta}.`,
+        before: { movementType: movement.movementType, quantityDelta: movement.quantityDelta },
+        after: { movementId: reversal._id.toString(), quantityDelta }
+      },
+      session
+    );
+
+    return reversal;
+  });
 }
 
 /**

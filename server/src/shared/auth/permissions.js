@@ -15,7 +15,15 @@ const PERMISSIONS = {
   postOpeningBalance: ['owner', 'admin', 'manager'],
   viewPurchasing: ['owner', 'admin', 'manager', 'clerk', 'viewer'],
   createPurchaseOrder: ['owner', 'admin', 'manager', 'clerk'],
-  receivePurchase: ['owner', 'admin', 'manager', 'clerk']
+  receivePurchase: ['owner', 'admin', 'manager', 'clerk'],
+  createAdjustment: ['owner', 'admin', 'manager', 'clerk'],
+  approveAdjustment: ['owner', 'admin', 'manager'],
+  createStockCount: ['owner', 'admin', 'manager', 'clerk'],
+  approveStockCount: ['owner', 'admin', 'manager'],
+  createTransfer: ['owner', 'admin', 'manager', 'clerk'],
+  approveTransfer: ['owner', 'admin', 'manager'],
+  executeTransfer: ['owner', 'admin', 'manager', 'clerk'],
+  reverseMovement: ['owner', 'admin', 'manager']
 };
 
 export function hasPermission(role, permission) {
