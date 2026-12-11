@@ -23,7 +23,9 @@ const PERMISSIONS = {
   createTransfer: ['owner', 'admin', 'manager', 'clerk'],
   approveTransfer: ['owner', 'admin', 'manager'],
   executeTransfer: ['owner', 'admin', 'manager', 'clerk'],
-  reverseMovement: ['owner', 'admin', 'manager']
+  reverseMovement: ['owner', 'admin', 'manager'],
+  viewFinancialReports: ['owner', 'admin', 'manager', 'viewer'],
+  viewAuditLog: ['owner', 'admin', 'manager', 'viewer']
 };
 
 export function hasPermission(role, permission) {

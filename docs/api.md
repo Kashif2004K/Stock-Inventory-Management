@@ -69,12 +69,12 @@ Replaying the same key with the same payload returns the stored response without
 - Transfers: `GET|POST /transfers` · `GET|PATCH /transfers/:id` (draft-only edits) · `POST /transfers/:id/{request,approve,reject,dispatch,receive,cancel}`
 
 **Audit & Dashboard**
-- `GET /audit-logs` (role/store-scoped, paginated, filterable by entity/action/date)
-- `GET /dashboard` (scoped KPIs: active SKUs, low-stock count, valuation, POs awaiting receipt, pending approvals, recent movements)
+- `GET /audit-logs` (role/store-scoped, paginated, filterable by entity/action/date; managers and viewers never see account, auth, or invitation administration events)
+- `GET /dashboard` (scoped KPIs: active SKUs, low-stock count, valuation, POs awaiting receipt, pending approvals, recent movements; valuation is hidden from clerks)
 
 ## Reports
 
-All are read-only `GET` endpoints, scoped by `businessId` and authorized `storeIds` in the first `$match`, with capped date windows and row counts.
+All are read-only `GET` endpoints, scoped by `businessId` and authorized `storeIds` in the first `$match`, with capped date windows and row counts. Clerks may call `stock-summary` and `low-stock` only, and those responses omit cost fields for clerks.
 
 | Endpoint | Content |
 | --- | --- |

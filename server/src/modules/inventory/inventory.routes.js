@@ -20,12 +20,22 @@ import {
   serializeMovement
 } from './inventory.service.js';
 import { requireIdempotencyKey, runIdempotent } from './idempotency.js';
+import { listLowStock, syncStockAlerts } from './low-stock.service.js';
 
 const balancesQuerySchema = z
   .object({
     ...paginationShape,
     storeId: objectIdSchema.optional(),
     productId: objectIdSchema.optional()
+  })
+  .strict();
+
+const alertsQuerySchema = z
+  .object({
+    ...paginationShape,
+    storeId: objectIdSchema.optional(),
+    categoryId: objectIdSchema.optional(),
+    search: z.string().trim().max(100).optional()
   })
   .strict();
 
@@ -163,6 +173,41 @@ inventoryRouter.get(
         })
       },
       meta: paginationMeta({ page: query.page, limit: query.limit, total })
+    });
+  })
+);
+
+inventoryRouter.get(
+  '/alerts',
+  requirePermission('viewInventory'),
+  asyncHandler(async (req, res) => {
+    const query = alertsQuerySchema.parse(req.query);
+    if (query.storeId) {
+      const scoped = await Store.exists(
+        withStoreScope(req.auth.membership, {
+          _id: query.storeId,
+          businessId: req.auth.business._id
+        })
+      );
+      if (!scoped) throw new ValidationError('Invalid store filter.');
+    }
+
+    await syncStockAlerts(req.auth, { storeId: query.storeId });
+    const { skip, limit } = paginationWindow(query);
+    const result = await listLowStock(req.auth, {
+      ...query,
+      skip,
+      limit
+    });
+
+    res.json({
+      success: true,
+      data: {
+        alerts: ['owner', 'admin', 'manager', 'viewer'].includes(req.auth.membership.role)
+          ? result.rows
+          : result.rows.map(({ averageCost: _averageCost, ...row }) => row)
+      },
+      meta: paginationMeta({ page: query.page, limit: query.limit, total: result.total })
     });
   })
 );

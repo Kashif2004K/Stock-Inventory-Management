@@ -19,6 +19,9 @@ import { purchaseOrderRouter } from './modules/purchase-orders/purchase-order.ro
 import { adjustmentRouter } from './modules/adjustments/adjustment.routes.js';
 import { stockCountRouter } from './modules/stock-counts/stock-count.routes.js';
 import { transferRouter } from './modules/transfers/transfer.routes.js';
+import { reportRouter } from './modules/reports/report.routes.js';
+import { dashboardRouter } from './modules/reports/dashboard.routes.js';
+import { auditRouter } from './modules/audit/audit.routes.js';
 
 /**
  * Builds the Express application without side effects (no DB connect or listen).
@@ -85,6 +88,9 @@ export function createApp({
   apiV1.use('/adjustments', adjustmentRouter);
   apiV1.use('/stock-counts', stockCountRouter);
   apiV1.use('/transfers', transferRouter);
+  apiV1.use('/reports', reportRouter);
+  apiV1.use('/dashboard', dashboardRouter);
+  apiV1.use('/audit-logs', auditRouter);
 
   app.use('/api/v1', apiV1);
 
