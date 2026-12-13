@@ -229,10 +229,18 @@ export async function requestTransfer(auth, transferId) {
     });
   }
 
-  transfer.status = 'requested';
-  transfer.requestedBy = auth.user._id;
-  transfer.requestedAt = new Date();
-  await transfer.save();
+  const requestedAt = new Date();
+  const transitioned = await StockTransfer.updateOne(
+    { _id: transfer._id, status: 'draft' },
+    { $set: { status: 'requested', requestedBy: auth.user._id, requestedAt } }
+  );
+  if (transitioned.modifiedCount !== 1) {
+    throw new ConflictError(
+      'This transfer was already requested or modified by another request.',
+      'INVALID_STATE_TRANSITION',
+      { status: transfer.status }
+    );
+  }
 
   await recordAudit({
     businessId: auth.business._id,
@@ -241,9 +249,13 @@ export async function requestTransfer(auth, transferId) {
     action: 'transfer.requested',
     entityType: 'StockTransfer',
     entityId: transfer._id,
-    summary: `${transfer.transferNumber} requested from ${transfer.fromStoreName}.`
+    summary: `${transfer.transferNumber} requested from ${transfer.fromStoreName}.`,
+    after: { status: 'requested' }
   });
 
+  transfer.status = 'requested';
+  transfer.requestedBy = auth.user._id;
+  transfer.requestedAt = requestedAt;
   return transfer;
 }
 
@@ -255,10 +267,18 @@ export async function approveTransfer(auth, transferId) {
     });
   }
 
-  transfer.status = 'approved';
-  transfer.approvedBy = auth.user._id;
-  transfer.approvedAt = new Date();
-  await transfer.save();
+  const approvedAt = new Date();
+  const transitioned = await StockTransfer.updateOne(
+    { _id: transfer._id, status: 'requested' },
+    { $set: { status: 'approved', approvedBy: auth.user._id, approvedAt } }
+  );
+  if (transitioned.modifiedCount !== 1) {
+    throw new ConflictError(
+      'This transfer was already approved or rejected by another request.',
+      'INVALID_STATE_TRANSITION',
+      { status: transfer.status }
+    );
+  }
 
   await recordAudit({
     businessId: auth.business._id,
@@ -271,6 +291,9 @@ export async function approveTransfer(auth, transferId) {
     after: { status: 'approved' }
   });
 
+  transfer.status = 'approved';
+  transfer.approvedBy = auth.user._id;
+  transfer.approvedAt = approvedAt;
   return transfer;
 }
 
@@ -282,11 +305,18 @@ export async function rejectTransfer(auth, transferId, { reason = '' } = {}) {
     });
   }
 
-  transfer.status = 'rejected';
-  transfer.rejectedBy = auth.user._id;
-  transfer.rejectedAt = new Date();
-  transfer.rejectionReason = reason;
-  await transfer.save();
+  const rejectedAt = new Date();
+  const transitioned = await StockTransfer.updateOne(
+    { _id: transfer._id, status: 'requested' },
+    { $set: { status: 'rejected', rejectedBy: auth.user._id, rejectedAt, rejectionReason: reason } }
+  );
+  if (transitioned.modifiedCount !== 1) {
+    throw new ConflictError(
+      'This transfer was already approved or rejected by another request.',
+      'INVALID_STATE_TRANSITION',
+      { status: transfer.status }
+    );
+  }
 
   await recordAudit({
     businessId: auth.business._id,
@@ -299,6 +329,10 @@ export async function rejectTransfer(auth, transferId, { reason = '' } = {}) {
     after: { status: 'rejected', reason }
   });
 
+  transfer.status = 'rejected';
+  transfer.rejectedBy = auth.user._id;
+  transfer.rejectedAt = rejectedAt;
+  transfer.rejectionReason = reason;
   return transfer;
 }
 

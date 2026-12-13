@@ -196,7 +196,7 @@ describe('M4 stock counts and reconciliation', () => {
       expect(posted.body.data.movements).toHaveLength(2);
       expect(posted.body.data.movements[0]).toMatchObject({
         movementType: 'count_variance',
-        quantityDelta: -3
+        quantityDelta: -2
       });
       expect(posted.body.data.movements[1]).toMatchObject({
         movementType: 'count_variance',
@@ -226,7 +226,7 @@ describe('M4 stock counts and reconciliation', () => {
           productId: catalog.beans.id
         }).lean()
       ]);
-      expect(cupsBalance.quantityOnHand).toBe(8);
+      expect(cupsBalance.quantityOnHand).toBe(9);
       expect(beansBalance.quantityOnHand).toBe(5.5);
 
       const countMovements = await StockMovement.find({
@@ -238,6 +238,37 @@ describe('M4 stock counts and reconciliation', () => {
 
       const hidden = await otherOwner.get(`/api/v1/stock-counts/${count.id}`);
       expect(hidden.status).toBe(404);
+    },
+    TEST_TIMEOUT
+  );
+
+  it(
+    'rejects posting when new movements appear after submission',
+    async () => {
+      const created = await createCount(owner, catalog.storeId, [catalog.cups.id]);
+      const count = created.body.data.stockCount;
+      await owner.post(`/api/v1/stock-counts/${count.id}/start`);
+      await countItems(owner, count.id, [[catalog.cups.id, 8]]);
+      expect((await owner.post(`/api/v1/stock-counts/${count.id}/submit`)).status).toBe(200);
+
+      // An intervening movement is reconciled at approval time.
+      await postAdjustment(owner, catalog.storeId, catalog.cups.id, 1, 100);
+      await owner
+        .post(`/api/v1/stock-counts/${count.id}/approve`)
+        .send({ reconciliationNote: 'Received one cup after starting the count.' });
+
+      // A second movement appears after approval — posting must be rejected.
+      await postAdjustment(owner, catalog.storeId, catalog.cups.id, 1, 100);
+
+      const rejected = await owner
+        .post(`/api/v1/stock-counts/${count.id}/post`)
+        .set('Idempotency-Key', randomUUID());
+      expect(rejected.status).toBe(409);
+      expect(rejected.body.error.code).toBe('INTERVENING_MOVEMENTS_CHANGED');
+
+      // The count is still approved, not posted.
+      const stillApproved = await owner.get(`/api/v1/stock-counts/${count.id}`);
+      expect(stillApproved.body.data.stockCount.status).toBe('approved');
     },
     TEST_TIMEOUT
   );

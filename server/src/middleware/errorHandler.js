@@ -20,7 +20,7 @@ function normalizeError(err) {
     });
   }
 
-  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+  if (err?.type === 'entity.parse.failed') {
     return new ValidationError('Malformed JSON request body.');
   }
 

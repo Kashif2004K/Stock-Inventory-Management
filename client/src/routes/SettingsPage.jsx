@@ -117,42 +117,44 @@ export function SettingsPage() {
             {auth.business.timezone}. Only owners and administrators can change these settings.
           </p>
         )}
-        {canManage && (
-          <form className="form-stack" onSubmit={handleBusinessSettings}>
-            <div className="form-grid">
-              <label>Business name<input name="name" defaultValue={state.business?.name || auth.business.name} required maxLength={120} /></label>
-              <label>Currency code<input name="currency" defaultValue={auth.business.currency} required minLength={3} maxLength={3} /></label>
-              <label>Time zone<input name="timezone" defaultValue={auth.business.timezone} required maxLength={100} /></label>
-              <label>
-                Adjustment approval threshold ({auth.business.currency})
+        {canManage && state.status === 'ready' && state.business ? (
+          <>
+            <form className="form-stack" onSubmit={handleBusinessSettings}>
+              <div className="form-grid">
+                <label>Business name<input name="name" defaultValue={state.business.name} required maxLength={120} /></label>
+                <label>Currency code<input name="currency" defaultValue={auth.business.currency} required minLength={3} maxLength={3} /></label>
+                <label>Time zone<input name="timezone" defaultValue={state.business.timezone} required maxLength={100} /></label>
+                <label>
+                  Adjustment approval threshold ({auth.business.currency})
+                  <input
+                    name="approvalThreshold"
+                    inputMode="decimal"
+                    defaultValue={((state.business.settings.adjustmentApprovalThresholdMinor ?? 0) / 100).toFixed(2)}
+                    required
+                  />
+                </label>
+              </div>
+              <label className="checkbox-label">
                 <input
-                  name="approvalThreshold"
-                  inputMode="decimal"
-                  defaultValue={((state.business?.settings?.adjustmentApprovalThresholdMinor ?? 0) / 100).toFixed(2)}
-                  required
+                  name="allowPublicRegistration"
+                  type="checkbox"
+                  defaultChecked={state.business.settings.allowPublicRegistration ?? true}
                 />
+                Allow public registration
               </label>
-            </div>
-            <label className="checkbox-label">
-              <input
-                name="allowPublicRegistration"
-                type="checkbox"
-                defaultChecked={state.business?.settings?.allowPublicRegistration ?? true}
-              />
-              Allow public registration
-            </label>
-            {formError && <p className="form-error" role="alert">{formError}</p>}
-            {notice && <p role="status">{notice}</p>}
-            <button type="submit" className="btn btn-primary" disabled={pending}>
-              {pending ? 'Saving...' : 'Save settings'}
-            </button>
-          </form>
-        )}
-        {canManage && (
-          <p className="muted">
-            Current approval threshold:{' '}
-            {formatMoney(state.business?.settings?.adjustmentApprovalThresholdMinor ?? 0, auth.business.currency)}.
-          </p>
+              {formError && <p className="form-error" role="alert">{formError}</p>}
+              {notice && <p role="status">{notice}</p>}
+              <button type="submit" className="btn btn-primary" disabled={pending}>
+                {pending ? 'Saving...' : 'Save settings'}
+              </button>
+            </form>
+            <p className="muted">
+              Current approval threshold:{' '}
+              {formatMoney(state.business.settings.adjustmentApprovalThresholdMinor ?? 0, auth.business.currency)}.
+            </p>
+          </>
+        ) : canManage && (
+          <p className="muted">Loading business settings...</p>
         )}
       </section>
 

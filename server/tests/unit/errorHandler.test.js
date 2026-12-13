@@ -29,6 +29,10 @@ function createTestErrorApp() {
     throw new Error('Sensitive database connection string leak');
   });
 
+  app.get('/syntax-error', () => {
+    throw new SyntaxError('Unexpected token in service code');
+  });
+
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;
@@ -82,5 +86,11 @@ describe('errorHandler and response contract', () => {
         details: {}
       }
     });
+  });
+
+  it('returns 500 for a programming SyntaxError (not malformed JSON)', async () => {
+    const res = await request(app).get('/syntax-error');
+    expect(res.status).toBe(500);
+    expect(res.body.error.code).toBe('INTERNAL_ERROR');
   });
 });

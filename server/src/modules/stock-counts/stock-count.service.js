@@ -193,47 +193,64 @@ export async function startStockCount(auth, countId) {
 }
 
 export async function saveCountedItems(auth, countId, lines) {
-  const count = await findCountDocument(auth, countId);
-  if (count.status !== 'counting') {
-    throw new ConflictError(
-      'Counted quantities can only be recorded while the count is in progress.',
-      'INVALID_STATE_TRANSITION',
-      { status: count.status }
-    );
-  }
-
-  const itemsByProduct = new Map(
-    count.items.map((item) => [item.productId.toString(), item])
-  );
-  const seen = new Set();
-
-  for (const line of lines) {
-    const key = line.productId.toString();
-    if (seen.has(key)) {
-      throw new BusinessRuleError('A product can only appear once per count entry.', 'DUPLICATE_LINE', {
-        productId: key
-      });
-    }
-    seen.add(key);
-
-    const item = itemsByProduct.get(key);
-    if (!item) {
-      throw new BusinessRuleError('This product is not part of the stock count.', 'PRODUCT_NOT_IN_COUNT', {
-        productId: key
-      });
-    }
-    if (!hasValidScale(line.countedQty, item.unitOfMeasure)) {
-      throw new BusinessRuleError(
-        `Counted quantity for ${item.productSku} must respect ${item.unitOfMeasure} precision.`,
-        'PRECISION_ERROR',
-        { productId: key, unitOfMeasure: item.unitOfMeasure, countedQty: line.countedQty }
+  return runInTransaction(async (session) => {
+    const count = await findCountDocument(auth, countId, session);
+    if (count.status !== 'counting') {
+      throw new ConflictError(
+        'Counted quantities can only be recorded while the count is in progress.',
+        'INVALID_STATE_TRANSITION',
+        { status: count.status }
       );
     }
-    item.countedQty = roundToScale(line.countedQty, item.unitOfMeasure);
-  }
 
-  await count.save();
-  return count;
+    // Optimistic concurrency: reject if another request modified the count
+    // after we read it, so counted quantities are never silently overwritten.
+    const expectedUpdatedAt = count.updatedAt;
+
+    const itemsByProduct = new Map(
+      count.items.map((item) => [item.productId.toString(), item])
+    );
+    const seen = new Set();
+
+    for (const line of lines) {
+      const key = line.productId.toString();
+      if (seen.has(key)) {
+        throw new BusinessRuleError('A product can only appear once per count entry.', 'DUPLICATE_LINE', {
+          productId: key
+        });
+      }
+      seen.add(key);
+
+      const item = itemsByProduct.get(key);
+      if (!item) {
+        throw new BusinessRuleError('This product is not part of the stock count.', 'PRODUCT_NOT_IN_COUNT', {
+          productId: key
+        });
+      }
+      if (!hasValidScale(line.countedQty, item.unitOfMeasure)) {
+        throw new BusinessRuleError(
+          `Counted quantity for ${item.productSku} must respect ${item.unitOfMeasure} precision.`,
+          'PRECISION_ERROR',
+          { productId: key, unitOfMeasure: item.unitOfMeasure, countedQty: line.countedQty }
+        );
+      }
+      item.countedQty = roundToScale(line.countedQty, item.unitOfMeasure);
+    }
+
+    const transitioned = await StockCount.updateOne(
+      { _id: count._id, updatedAt: expectedUpdatedAt },
+      { $set: { items: count.items.map((item) => item.toObject()) } },
+      { session }
+    );
+    if (transitioned.modifiedCount !== 1) {
+      throw new ConflictError(
+        'This count was modified by another request. Reload and try again.',
+        'INVALID_STATE_TRANSITION'
+      );
+    }
+
+    return count;
+  });
 }
 
 export async function submitStockCount(auth, countId) {
@@ -439,6 +456,20 @@ export async function postStockCount(auth, countId, { idempotencyKey }) {
       balances.map((balance) => [balance.productId.toString(), balance])
     );
 
+    // Re-check for movements recorded since the count started. Any movement
+    // that appears after submission/approval was not reconciled at approval
+    // time and must not be silently absorbed by posting.
+    const movementsSinceStart = await StockMovement.find({
+      businessId: auth.business._id,
+      storeId: count.storeId,
+      productId: { $in: count.items.map((item) => item.productId) },
+      occurredAt: { $gte: count.startedAt }
+    })
+      .select('productId quantityDelta')
+      .session(session)
+      .lean();
+    const interveningNow = sumInterveningByProduct(movementsSinceStart);
+
     const movements = [];
     for (const item of count.items) {
       const product = productsById.get(item.productId.toString());
@@ -446,8 +477,28 @@ export async function postStockCount(auth, countId, { idempotencyKey }) {
         throw new NotFoundError('A product on this count no longer exists.');
       }
       const balance = balancesByProduct.get(item.productId.toString());
-      const currentQty = balance ? balance.quantityOnHand : 0;
-      const quantityDelta = roundToScale(item.countedQty - currentQty, item.unitOfMeasure);
+
+      // Apply the reconciled variance (countedQty − systemQtyAtStart) to the
+      // current balance. Movements recorded after the count started are
+      // preserved in currentQty and are not silently erased.
+      const quantityDelta = roundToScale(item.variance ?? 0, item.unitOfMeasure);
+
+      const submittedIntervening = roundToScale(
+        item.interveningMovementQty ?? 0,
+        item.unitOfMeasure
+      );
+      const currentIntervening = roundToScale(
+        interveningNow.get(item.productId.toString()) || 0,
+        item.unitOfMeasure
+      );
+      if (currentIntervening !== submittedIntervening) {
+        throw new ConflictError(
+          'New stock movements detected since this count was submitted. Re-submit and re-approve before posting.',
+          'INTERVENING_MOVEMENTS_CHANGED',
+          { productId: item.productId.toString() }
+        );
+      }
+
       if (quantityDelta === 0) continue;
 
       const movement = await postStockMovement({

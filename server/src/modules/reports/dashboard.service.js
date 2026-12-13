@@ -1,4 +1,5 @@
 import { withStoreFieldScope, withTransferScope } from '../../shared/auth/permissions.js';
+import { StockBalance } from '../inventory/models/StockBalance.js';
 import { StockAdjustment } from '../adjustments/models/StockAdjustment.js';
 import { StockMovement } from '../inventory/models/StockMovement.js';
 import { listLowStock } from '../inventory/low-stock.service.js';
@@ -17,6 +18,12 @@ export async function getDashboard(auth) {
   const storeScope = withStoreFieldScope(auth.membership, { businessId }, 'storeId');
   const canViewFinancials = FINANCIAL_ROLES.includes(auth.membership.role);
 
+  const activeSkusPromise = StockBalance.distinct('productId', storeScope).then((productIds) =>
+    productIds.length > 0
+      ? Product.countDocuments({ _id: { $in: productIds }, businessId, isActive: true })
+      : 0
+  );
+
   const [
     activeSkus,
     lowStock,
@@ -27,7 +34,7 @@ export async function getDashboard(auth) {
     movements,
     valuationMinor
   ] = await Promise.all([
-    Product.countDocuments({ businessId, isActive: true }),
+    activeSkusPromise,
     listLowStock(auth, { limit: 5, skip: 0 }),
     PurchaseOrder.countDocuments({
       ...storeScope,
