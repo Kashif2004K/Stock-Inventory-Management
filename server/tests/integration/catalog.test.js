@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { AuditLog } from '../../src/modules/audit/models/AuditLog.js';
 import { setupTestDb, teardownTestDb } from '../helpers/testDb.js';
 
 const app = createApp({ allowedOrigins: ['http://localhost:5173'] });
@@ -137,5 +138,79 @@ describe('M2 catalog and store management', () => {
     const hidden = await otherOwner.get(`/api/v1/products/${product.body.data.product.id}`);
     expect(hidden.status).toBe(404);
     expect((await otherOwner.get(`/api/v1/stores/${store.id}`)).status).toBe(404);
+  });
+
+  it('records audit entries for catalog, store, membership, and business changes', async () => {
+    const owner = request.agent(app);
+    const businessId = await registerOwner(owner, 'audit');
+    const store = await createStore(owner);
+
+    const category = await owner.post('/api/v1/categories').send({ name: 'Audit category' });
+    expect(category.status).toBe(201);
+    await owner.patch(`/api/v1/categories/${category.body.data.category.id}`).send({ isActive: false });
+
+    const product = await owner.post('/api/v1/products').send(productPayload());
+    expect(product.status).toBe(201);
+    await owner
+      .patch(`/api/v1/products/${product.body.data.product.id}`)
+      .send({ sellingPrice: 2500 });
+
+    await owner.patch(`/api/v1/stores/${store.id}`).send({ name: 'Audit store renamed' });
+
+    const supplier = await owner.post('/api/v1/suppliers').send({ name: 'Audit supplier' });
+    expect(supplier.status).toBe(201);
+    await owner.patch(`/api/v1/suppliers/${supplier.body.data.supplier.id}`).send({ phone: '555-0100' });
+
+    expect((await owner.patch('/api/v1/business').send({ name: 'Audit renamed business' })).status).toBe(200);
+
+    const clerkEmail = `audit-clerk-${randomUUID().slice(0, 12)}@example.test`;
+    const invitation = await owner.post('/api/v1/users/invitations').send({
+      email: clerkEmail,
+      role: 'clerk',
+      storeIds: [store.id]
+    });
+    expect(invitation.status).toBe(201);
+
+    const clerk = request.agent(app);
+    const accepted = await clerk.post('/api/v1/auth/invitations/accept').send({
+      token: invitation.body.data.token,
+      name: 'Audit Clerk',
+      password: 'another secure password 456'
+    });
+    expect(accepted.status).toBe(201);
+
+    const listed = await owner.get('/api/v1/users');
+    const invitationUser = listed.body.data.users.find((user) => user.email === clerkEmail);
+    expect(invitationUser).toBeTruthy();
+
+    expect(
+      (
+        await owner.patch(`/api/v1/users/${invitationUser.id}/role`).send({
+          role: 'viewer',
+          storeIds: [store.id]
+        })
+      ).status
+    ).toBe(200);
+    expect(
+      (await owner.patch(`/api/v1/users/${invitationUser.id}/status`).send({ status: 'disabled' })).status
+    ).toBe(200);
+
+    const actions = await AuditLog.find({ businessId }).distinct('action');
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        'store.created',
+        'store.updated',
+        'category.created',
+        'category.updated',
+        'product.created',
+        'product.updated',
+        'supplier.created',
+        'supplier.updated',
+        'business.updated',
+        'user.invited',
+        'user.role_changed',
+        'user.status_changed'
+      ])
+    );
   });
 });

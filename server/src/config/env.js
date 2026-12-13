@@ -26,6 +26,7 @@ const envSchema = z.object({
     .min(1000)
     .max(120000)
     .default(10000),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(1),
   CLIENT_ORIGIN: z.string().trim().min(1).default('http://localhost:5173')
 });
 

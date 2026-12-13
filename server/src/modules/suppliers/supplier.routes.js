@@ -4,6 +4,7 @@ import { authenticate, enforceBusinessAccess } from '../../middleware/authentica
 import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { requirePermission } from '../../shared/auth/permissions.js';
 import { NotFoundError } from '../../shared/errors/AppError.js';
+import { recordAudit } from '../audit/audit.service.js';
 import {
   objectIdSchema,
   paginationMeta,
@@ -29,6 +30,18 @@ const listQuerySchema = z.object({ ...paginationShape, search: z.string().trim()
 function serializeSupplier(supplier) {
   return {
     id: supplier._id.toString(),
+    name: supplier.name,
+    contactName: supplier.contactName || '',
+    phone: supplier.phone || '',
+    email: supplier.email || '',
+    address: supplier.address || '',
+    notes: supplier.notes || '',
+    isActive: supplier.isActive
+  };
+}
+
+function supplierSnapshot(supplier) {
+  return {
     name: supplier.name,
     contactName: supplier.contactName || '',
     phone: supplier.phone || '',
@@ -72,6 +85,15 @@ supplierRouter.post(
   asyncHandler(async (req, res) => {
     const input = supplierBodySchema.parse(req.body);
     const supplier = await Supplier.create({ ...input, businessId: req.auth.business._id });
+    await recordAudit({
+      businessId: req.auth.business._id,
+      actorUserId: req.auth.user._id,
+      action: 'supplier.created',
+      entityType: 'Supplier',
+      entityId: supplier._id,
+      summary: `Supplier ${supplier.name} created.`,
+      after: supplierSnapshot(supplier)
+    });
     res.status(201).json({
       success: true,
       data: { supplier: serializeSupplier(supplier) },
@@ -107,10 +129,22 @@ supplierRouter.patch(
     });
     if (!supplier) throw new NotFoundError('Supplier not found.');
 
+    const before = supplierSnapshot(supplier);
+
     for (const field of Object.keys(input)) {
       supplier[field] = input[field];
     }
     await supplier.save();
+    await recordAudit({
+      businessId: req.auth.business._id,
+      actorUserId: req.auth.user._id,
+      action: 'supplier.updated',
+      entityType: 'Supplier',
+      entityId: supplier._id,
+      summary: `Supplier ${supplier.name} updated.`,
+      before,
+      after: supplierSnapshot(supplier)
+    });
     res.json({ success: true, data: { supplier: serializeSupplier(supplier) }, meta: {} });
   })
 );

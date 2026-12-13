@@ -9,6 +9,7 @@ import {
   canManageMembership,
   canViewMembership
 } from '../../shared/auth/permissions.js';
+import { recordAudit } from '../audit/audit.service.js';
 import {
   ForbiddenError,
   NotFoundError,
@@ -84,7 +85,23 @@ export async function inviteUser(actor, input) {
   }
   await validateActiveStores(actor.business._id, input.storeIds);
 
-  return createInvitation(actor, input);
+  const result = await createInvitation(actor, input);
+
+  await recordAudit({
+    businessId: actor.business._id,
+    actorUserId: actor.user._id,
+    action: 'user.invited',
+    entityType: 'Invitation',
+    entityId: result.invitation.id,
+    summary: `${input.email} invited as ${input.role}.`,
+    after: {
+      email: result.invitation.email,
+      role: result.invitation.role,
+      storeIds: result.invitation.storeIds
+    }
+  });
+
+  return result;
 }
 
 async function findTargetMembership(actor, userId) {
@@ -98,6 +115,8 @@ async function findTargetMembership(actor, userId) {
 
 export async function changeMemberRole(actor, userId, role, requestedStoreIds) {
   const target = await findTargetMembership(actor, userId);
+  const previousRole = target.role;
+  const previousStoreIds = target.storeIds.map((id) => id.toString());
   const storeIds = requestedStoreIds ?? target.storeIds;
   if (!canManageMembership(actor.membership, target, 'role', storeIds)) {
     throw new ForbiddenError();
@@ -119,6 +138,18 @@ export async function changeMemberRole(actor, userId, role, requestedStoreIds) {
   target.role = role;
   target.storeIds = role === 'admin' ? [] : storeIds;
   await target.save();
+
+  await recordAudit({
+    businessId: actor.business._id,
+    actorUserId: actor.user._id,
+    action: 'user.role_changed',
+    entityType: 'Membership',
+    entityId: target._id,
+    summary: `Member ${target.userId.toString()} role changed to ${role}.`,
+    before: { role: previousRole, storeIds: previousStoreIds },
+    after: serializeMembership(target)
+  });
+
   return target;
 }
 
@@ -134,8 +165,21 @@ export async function changeMemberStores(actor, userId, storeIds) {
     throw new ValidationError('This role must be assigned to at least one store.');
   }
   await validateActiveStores(actor.business._id, storeIds);
+  const previousStoreIds = target.storeIds.map((id) => id.toString());
   target.storeIds = storeIds;
   await target.save();
+
+  await recordAudit({
+    businessId: actor.business._id,
+    actorUserId: actor.user._id,
+    action: 'user.stores_changed',
+    entityType: 'Membership',
+    entityId: target._id,
+    summary: `Store assignments changed for member ${target.userId.toString()}.`,
+    before: { storeIds: previousStoreIds },
+    after: { storeIds: target.storeIds.map((id) => id.toString()) }
+  });
+
   return target;
 }
 
@@ -144,8 +188,21 @@ export async function changeMemberStatus(actor, userId, status) {
   if (!canManageMembership(actor.membership, target, 'status')) {
     throw new ForbiddenError();
   }
+  const previousStatus = target.status;
   target.status = status;
   await target.save();
+
+  await recordAudit({
+    businessId: actor.business._id,
+    actorUserId: actor.user._id,
+    action: 'user.status_changed',
+    entityType: 'Membership',
+    entityId: target._id,
+    summary: `Member ${target.userId.toString()} status changed to ${status}.`,
+    before: { status: previousStatus },
+    after: { status: target.status }
+  });
+
   return target;
 }
 
@@ -156,6 +213,17 @@ export async function updateBusiness(actor, input) {
 
   const business = await Business.findById(actor.business._id);
   if (!business) throw new NotFoundError();
+
+  const before = {
+    name: business.name,
+    currency: business.currency,
+    timezone: business.timezone,
+    settings: {
+      allowPublicRegistration: business.settings.allowPublicRegistration,
+      adjustmentApprovalThresholdMinor: business.settings.adjustmentApprovalThresholdMinor,
+      sensitiveAdjustmentReasons: [...business.settings.sensitiveAdjustmentReasons]
+    }
+  };
 
   if (input.name !== undefined) business.name = input.name;
   if (input.currency !== undefined) business.currency = input.currency;
@@ -171,6 +239,27 @@ export async function updateBusiness(actor, input) {
   }
 
   await business.save();
+
+  await recordAudit({
+    businessId: business._id,
+    actorUserId: actor.user._id,
+    action: 'business.updated',
+    entityType: 'Business',
+    entityId: business._id,
+    summary: 'Business settings updated.',
+    before,
+    after: {
+      name: business.name,
+      currency: business.currency,
+      timezone: business.timezone,
+      settings: {
+        allowPublicRegistration: business.settings.allowPublicRegistration,
+        adjustmentApprovalThresholdMinor: business.settings.adjustmentApprovalThresholdMinor,
+        sensitiveAdjustmentReasons: [...business.settings.sensitiveAdjustmentReasons]
+      }
+    }
+  });
+
   return business;
 }
 

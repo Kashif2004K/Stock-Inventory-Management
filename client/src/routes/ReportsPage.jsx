@@ -126,9 +126,11 @@ export function ReportsPage() {
           {availableReports.map((report) => (
             <button
               key={report.key}
+              id={`report-tab-${report.key}`}
               type="button"
               role="tab"
               aria-selected={report.key === active.key}
+              aria-controls="report-panel"
               className={`btn ${report.key === active.key ? 'btn-primary' : ''}`}
               onClick={() => switchReport(report.key)}
             >
@@ -137,139 +139,146 @@ export function ReportsPage() {
           ))}
         </div>
 
-        <div className="filter-grid">
-          <label>
-            Store
-            <select
-              value={filters.storeId}
-              onChange={(event) => updateFilter('storeId', event.target.value)}
-            >
-              <option value="">All assigned stores</option>
-              {stores.map((store) => (
-                <option key={store.id} value={store.id}>
-                  {store.name} ({store.code})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {active.dated && (
-            <>
-              <label>
-                From
-                <input
-                  type="date"
-                  value={filters.from}
-                  onChange={(event) => updateFilter('from', event.target.value)}
-                />
-              </label>
-              <label>
-                To
-                <input
-                  type="date"
-                  value={filters.to}
-                  onChange={(event) => updateFilter('to', event.target.value)}
-                />
-              </label>
-            </>
-          )}
-
-          {active.search && (
+        <div
+          id="report-panel"
+          role="tabpanel"
+          aria-labelledby={`report-tab-${active.key}`}
+          className="tab-panel"
+        >
+          <div className="filter-grid">
             <label>
-              Search SKU
-              <input
-                type="search"
-                maxLength={100}
-                value={filters.search}
-                onChange={(event) => updateFilter('search', event.target.value)}
-              />
-            </label>
-          )}
-
-          {active.key === 'stock-movement' && (
-            <label>
-              Movement type
+              Store
               <select
-                value={filters.movementType}
-                onChange={(event) => updateFilter('movementType', event.target.value)}
+                value={filters.storeId}
+                onChange={(event) => updateFilter('storeId', event.target.value)}
               >
-                <option value="">All types</option>
-                {MOVEMENT_TYPES.map((type) => (
-                  <option key={type} value={type}>
-                    {type.replaceAll('_', ' ')}
+                <option value="">All assigned stores</option>
+                {stores.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name} ({store.code})
                   </option>
                 ))}
               </select>
             </label>
+
+            {active.dated && (
+              <>
+                <label>
+                  From
+                  <input
+                    type="date"
+                    value={filters.from}
+                    onChange={(event) => updateFilter('from', event.target.value)}
+                  />
+                </label>
+                <label>
+                  To
+                  <input
+                    type="date"
+                    value={filters.to}
+                    onChange={(event) => updateFilter('to', event.target.value)}
+                  />
+                </label>
+              </>
+            )}
+
+            {active.search && (
+              <label>
+                Search SKU
+                <input
+                  type="search"
+                  maxLength={100}
+                  value={filters.search}
+                  onChange={(event) => updateFilter('search', event.target.value)}
+                />
+              </label>
+            )}
+
+            {active.key === 'stock-movement' && (
+              <label>
+                Movement type
+                <select
+                  value={filters.movementType}
+                  onChange={(event) => updateFilter('movementType', event.target.value)}
+                >
+                  <option value="">All types</option>
+                  {MOVEMENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type.replaceAll('_', ' ')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {active.key === 'stock-valuation' && (
+              <label>
+                Group by
+                <select
+                  value={filters.groupBy}
+                  onChange={(event) => updateFilter('groupBy', event.target.value)}
+                >
+                  <option value="store">Store</option>
+                  <option value="product">Product</option>
+                </select>
+              </label>
+            )}
+
+            {active.key === 'audit-logs' && (
+              <label>
+                Action
+                <input
+                  type="search"
+                  maxLength={80}
+                  placeholder="e.g. adjustment.posted"
+                  value={filters.action}
+                  onChange={(event) => updateFilter('action', event.target.value)}
+                />
+              </label>
+            )}
+          </div>
+
+          {state.status === 'loading' && <p className="muted">Loading {active.label}...</p>}
+          {state.status === 'error' && (
+            <div role="alert">
+              <p className="form-error">{state.error}</p>
+              <button type="button" className="btn" onClick={load}>
+                Try again
+              </button>
+            </div>
+          )}
+          {state.status === 'ready' && rows.length === 0 && (
+            <p className="muted">No rows match this report and filter.</p>
           )}
 
-          {active.key === 'stock-valuation' && (
-            <label>
-              Group by
-              <select
-                value={filters.groupBy}
-                onChange={(event) => updateFilter('groupBy', event.target.value)}
+          {state.status === 'ready' && rows.length > 0 && (
+            <ReportTable report={active.key} data={state.data} currency={currency} />
+          )}
+
+          {state.status === 'ready' && active.paginated && state.meta?.totalPages > 1 && (
+            <nav className="pagination" aria-label={`${active.label} pages`}>
+              <button
+                type="button"
+                className="btn"
+                disabled={page <= 1}
+                onClick={() => setPage((prev) => prev - 1)}
               >
-                <option value="store">Store</option>
-                <option value="product">Product</option>
-              </select>
-            </label>
-          )}
-
-          {active.key === 'audit-logs' && (
-            <label>
-              Action
-              <input
-                type="search"
-                maxLength={80}
-                placeholder="e.g. adjustment.posted"
-                value={filters.action}
-                onChange={(event) => updateFilter('action', event.target.value)}
-              />
-            </label>
+                Previous
+              </button>
+              <span className="muted">
+                Page {state.meta.page} of {state.meta.totalPages} · {state.meta.total} rows
+              </span>
+              <button
+                type="button"
+                className="btn"
+                disabled={page >= state.meta.totalPages}
+                onClick={() => setPage((prev) => prev + 1)}
+              >
+                Next
+              </button>
+            </nav>
           )}
         </div>
-
-        {state.status === 'loading' && <p className="muted">Loading {active.label}...</p>}
-        {state.status === 'error' && (
-          <div role="alert">
-            <p className="form-error">{state.error}</p>
-            <button type="button" className="btn" onClick={load}>
-              Try again
-            </button>
-          </div>
-        )}
-        {state.status === 'ready' && rows.length === 0 && (
-          <p className="muted">No rows match this report and filter.</p>
-        )}
-
-        {state.status === 'ready' && rows.length > 0 && (
-          <ReportTable report={active.key} data={state.data} currency={currency} />
-        )}
-
-        {state.status === 'ready' && active.paginated && state.meta?.totalPages > 1 && (
-          <nav className="pagination" aria-label={`${active.label} pages`}>
-            <button
-              type="button"
-              className="btn"
-              disabled={page <= 1}
-              onClick={() => setPage((prev) => prev - 1)}
-            >
-              Previous
-            </button>
-            <span className="muted">
-              Page {state.meta.page} of {state.meta.totalPages} · {state.meta.total} rows
-            </span>
-            <button
-              type="button"
-              className="btn"
-              disabled={page >= state.meta.totalPages}
-              onClick={() => setPage((prev) => prev + 1)}
-            >
-              Next
-            </button>
-          </nav>
-        )}
       </section>
     </div>
   );

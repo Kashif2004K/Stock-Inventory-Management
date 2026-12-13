@@ -5,6 +5,7 @@ import { getDbHealth } from './config/db.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestIdMiddleware } from './middleware/requestId.js';
+import { createMutationRateLimit } from './middleware/authRateLimit.js';
 import { ForbiddenError } from './shared/errors/AppError.js';
 import { asyncHandler } from './shared/utils/asyncHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -32,7 +33,7 @@ export function createApp({
 } = {}) {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY);
   app.use(helmet());
   app.use(
     cors({
@@ -75,6 +76,7 @@ export function createApp({
   app.get('/health', healthHandler);
 
   const apiV1 = express.Router();
+  apiV1.use(createMutationRateLimit());
   apiV1.get('/health', healthHandler);
   apiV1.use('/auth', authRouter);
   apiV1.use('/business', businessRouter);

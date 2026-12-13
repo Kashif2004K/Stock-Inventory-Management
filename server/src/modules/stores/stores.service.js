@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError } from '../../shared/errors/AppError.js';
+import { recordAudit } from '../audit/audit.service.js';
 import { Store } from './models/Store.js';
 
 function mapStoreDuplicate(error) {
@@ -21,10 +22,20 @@ export function serializeStore(store) {
   };
 }
 
-export async function createStore(businessId, input) {
+function storeSnapshot(store) {
+  return {
+    name: store.name,
+    code: store.code,
+    address: store.address || '',
+    phone: store.phone || '',
+    isActive: store.isActive
+  };
+}
+
+export async function createStore(auth, input) {
   const store = new Store({
     ...input,
-    businessId,
+    businessId: auth.business._id,
     code: input.code.trim().toUpperCase()
   });
   try {
@@ -32,12 +43,26 @@ export async function createStore(businessId, input) {
   } catch (error) {
     throw mapStoreDuplicate(error);
   }
+
+  await recordAudit({
+    businessId: auth.business._id,
+    storeId: store._id,
+    actorUserId: auth.user._id,
+    action: 'store.created',
+    entityType: 'Store',
+    entityId: store._id,
+    summary: `Store ${store.code} (${store.name}) created.`,
+    after: storeSnapshot(store)
+  });
+
   return store;
 }
 
-export async function updateStore(businessId, storeId, input) {
-  const store = await Store.findOne({ _id: storeId, businessId });
+export async function updateStore(auth, storeId, input) {
+  const store = await Store.findOne({ _id: storeId, businessId: auth.business._id });
   if (!store) throw new NotFoundError('Store not found.');
+
+  const before = storeSnapshot(store);
 
   if (input.code !== undefined) store.code = input.code.trim().toUpperCase();
   for (const field of ['name', 'address', 'phone', 'isActive']) {
@@ -49,5 +74,18 @@ export async function updateStore(businessId, storeId, input) {
   } catch (error) {
     throw mapStoreDuplicate(error);
   }
+
+  await recordAudit({
+    businessId: auth.business._id,
+    storeId: store._id,
+    actorUserId: auth.user._id,
+    action: 'store.updated',
+    entityType: 'Store',
+    entityId: store._id,
+    summary: `Store ${store.code} (${store.name}) updated${store.isActive ? '' : ' and deactivated'}.`,
+    before,
+    after: storeSnapshot(store)
+  });
+
   return store;
 }

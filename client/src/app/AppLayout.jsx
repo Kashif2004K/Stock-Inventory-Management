@@ -30,7 +30,11 @@ export function AppLayout() {
         Skip to main content
       </a>
 
-      <aside className={`sidebar ${navOpen ? 'is-open' : ''}`} aria-label="Primary navigation">
+      <aside
+        id="primary-navigation"
+        className={`sidebar ${navOpen ? 'is-open' : ''}`}
+        aria-label="Primary navigation"
+      >
         <div className="brand">
           <p className="brand-title">Stock Intelligence</p>
           <p className="brand-subtitle">Multi-Store Operations</p>
@@ -66,6 +70,7 @@ export function AppLayout() {
               type="button"
               className="mobile-nav-toggle"
               aria-expanded={navOpen}
+              aria-controls="primary-navigation"
               onClick={() => setNavOpen((prev) => !prev)}
             >
               {navOpen ? 'Close menu' : 'Menu'}

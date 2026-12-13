@@ -9,6 +9,7 @@ Implementation rules for AI coding agents and human contributors. Read this befo
 - `docs/domain-model.md` — collections, fields, indexes, precision, and state machines
 - `docs/api.md` — routes, response contract, idempotency, error codes, reports
 - `docs/roadmap.md` — milestones and seed data
+- `docs/deployment.md` — environment variables, replica-set/backup requirements, build/run, proxy, and production checklist
 
 ## 1. Product
 
@@ -91,7 +92,7 @@ A multi-store inventory operations platform for small and medium retailers: prod
 
 - `npm install` · `npm run lint` (runs ESLint in `server` and `client`) · `npm run build` (builds `client/dist`)
 - `npm run dev` (runs `scripts/dev.js`: Express API on `:5000` + Vite on `:5173` proxying `/api` and `/health`) · `npm run dev:server` · `npm run dev:client`. `scripts/dev.js` must spawn `npm.cmd` with `shell: true` on Windows — Node 20+ throws `EINVAL` for `.cmd`/`.bat` spawns without a shell.
-- `npm test` · `npm run test:unit` · `npm run test:integration` (`seed` planned for M6, not yet in `package.json`)
+- `npm test` · `npm run test:unit` · `npm run test:integration` · `npm run seed` (development only; refuses `NODE_ENV=production`)
 - Single test file: `npm --workspace=server exec vitest run tests/unit/permissions.test.js`
 - **Env & test DB:** `server/src/config/env.js` loads `<repo>/.env` then `<repo>/server/.env` (`override: true`) eagerly at import time. Integration tests (`server/tests/helpers/testDb.js`) use `TEST_MONGODB_URI` (DB name must contain `"test"` unless `ALLOW_NON_TEST_DB=true`) or fall back to `mongodb-memory-server` (`MongoMemoryReplSet`, `hookTimeout: 300000` in `server/vitest.config.js`).
 

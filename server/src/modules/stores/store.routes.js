@@ -53,7 +53,7 @@ storeRouter.post(
   requirePermission('manageStores'),
   asyncHandler(async (req, res) => {
     const input = storeBodySchema.parse(req.body);
-    const store = await createStore(req.auth.business._id, input);
+    const store = await createStore(req.auth, input);
     res.status(201).json({ success: true, data: { store: serializeStore(store) }, meta: {} });
   })
 );
@@ -81,7 +81,7 @@ storeRouter.patch(
   asyncHandler(async (req, res) => {
     const storeId = objectIdSchema.parse(req.params.storeId);
     const input = storePatchSchema.parse(req.body);
-    const store = await updateStore(req.auth.business._id, storeId, input);
+    const store = await updateStore(req.auth, storeId, input);
     res.json({ success: true, data: { store: serializeStore(store) }, meta: {} });
   })
 );

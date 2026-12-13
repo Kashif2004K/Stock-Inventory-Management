@@ -2,8 +2,23 @@ import { ConflictError, NotFoundError, BusinessRuleError } from '../../shared/er
 import { escapeRegex } from '../../shared/validation/pagination.js';
 import { hasValidScale } from '../../shared/utils/quantity.js';
 import { StockBalance } from '../inventory/models/StockBalance.js';
+import { recordAudit } from '../audit/audit.service.js';
 import { Category } from './models/Category.js';
 import { Product } from './models/Product.js';
+
+function productSnapshot(product) {
+  return {
+    name: product.name,
+    sku: product.sku,
+    barcode: product.barcode || '',
+    categoryId: product.categoryId ? product.categoryId.toString() : null,
+    unitOfMeasure: product.unitOfMeasure,
+    baseCost: product.baseCost,
+    sellingPrice: product.sellingPrice,
+    reorderLevel: product.reorderLevel,
+    isActive: product.isActive
+  };
+}
 
 export function serializeProduct(product) {
   return {
@@ -80,12 +95,25 @@ export async function createProduct(auth, input) {
   } catch (error) {
     throw mapDuplicateKey(error);
   }
+
+  await recordAudit({
+    businessId: auth.business._id,
+    actorUserId: auth.user._id,
+    action: 'product.created',
+    entityType: 'Product',
+    entityId: product._id,
+    summary: `Product ${product.sku} (${product.name}) created.`,
+    after: productSnapshot(product)
+  });
+
   return product;
 }
 
 export async function updateProduct(auth, productId, input) {
   const product = await Product.findOne({ _id: productId, businessId: auth.business._id });
   if (!product) throw new NotFoundError('Product not found.');
+
+  const before = productSnapshot(product);
 
   if (input.categoryId !== undefined) {
     await assertCategoryInBusiness(auth.business._id, input.categoryId);
@@ -137,6 +165,18 @@ export async function updateProduct(auth, productId, input) {
   } catch (error) {
     throw mapDuplicateKey(error);
   }
+
+  await recordAudit({
+    businessId: auth.business._id,
+    actorUserId: auth.user._id,
+    action: 'product.updated',
+    entityType: 'Product',
+    entityId: product._id,
+    summary: `Product ${product.sku} (${product.name}) updated.`,
+    before,
+    after: productSnapshot(product)
+  });
+
   return product;
 }
 

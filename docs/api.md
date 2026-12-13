@@ -70,6 +70,7 @@ Replaying the same key with the same payload returns the stored response without
 
 **Audit & Dashboard**
 - `GET /audit-logs` (role/store-scoped, paginated, filterable by entity/action/date; managers and viewers never see account, auth, or invitation administration events)
+- Audited changes include purchase orders, receipts, adjustments, stock counts, transfers, standalone reversals, stores, categories, products, suppliers, business settings, invitations, and membership role/store/status updates.
 - `GET /dashboard` (scoped KPIs: active SKUs, low-stock count, valuation, POs awaiting receipt, pending approvals, recent movements; valuation is hidden from clerks)
 
 ## Reports

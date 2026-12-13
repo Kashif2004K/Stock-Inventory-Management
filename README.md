@@ -52,5 +52,20 @@ The frontend uses plain modular CSS with design tokens in `client/src/styles/tok
 | `npm test` | Run all backend unit & replica-set integration tests (Vitest) |
 | `npm run test:unit` | Run backend unit tests only (no database required) |
 | `npm run test:integration` | Run backend replica-set integration tests (uses `TEST_MONGODB_URI` if set, else `mongodb-memory-server`) |
+| `npm run seed` | Create the development-only demo business and workflows (refuses to run in production) |
 | `npm run lint` | Run ESLint across `server` and `client` |
 | `npm run build` | Build production React bundle (`client/dist`) |
+
+## Demo data (development only)
+
+```bash
+npm run seed
+```
+
+Creates a clearly marked demo business (`demo-retail`) with two stores, five role accounts, 40 products, three suppliers, opening balances, and purchase orders, adjustments, transfers, and stock counts in every major state. All data is fictitious. The script refuses to run when `NODE_ENV=production` and re-running it is a no-op.
+
+Demo logins use the password `DemoPassw0rd!2024` and the emails `owner@demo.test`, `admin@demo.test`, `manager@demo.test`, `clerk@demo.test`, and `viewer@demo.test`. **Change these credentials before any shared use.** Set `SEED_MONGODB_URI` to seed a scratch database instead of the development database.
+
+## Deployment
+
+See [`docs/deployment.md`](./docs/deployment.md) for environment variables, replica-set and backup requirements, the production build/run flow, nginx HTTPS proxying, `TRUST_PROXY` and rate limiting, health checks, and the production checklist.

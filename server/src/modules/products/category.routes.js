@@ -5,6 +5,7 @@ import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { requirePermission } from '../../shared/auth/permissions.js';
 import { ConflictError, NotFoundError } from '../../shared/errors/AppError.js';
 import { objectIdSchema } from '../../shared/validation/pagination.js';
+import { recordAudit } from '../audit/audit.service.js';
 import { Category } from './models/Category.js';
 import { serializeCategory } from './product.service.js';
 
@@ -23,6 +24,14 @@ function mapCategoryDuplicate(error) {
     });
   }
   return error;
+}
+
+function categorySnapshot(category) {
+  return {
+    name: category.name,
+    parentCategoryId: category.parentCategoryId ? category.parentCategoryId.toString() : null,
+    isActive: category.isActive
+  };
 }
 
 export const categoryRouter = Router();
@@ -62,6 +71,15 @@ categoryRouter.post(
     } catch (error) {
       throw mapCategoryDuplicate(error);
     }
+    await recordAudit({
+      businessId: req.auth.business._id,
+      actorUserId: req.auth.user._id,
+      action: 'category.created',
+      entityType: 'Category',
+      entityId: category._id,
+      summary: `Category ${category.name} created.`,
+      after: categorySnapshot(category)
+    });
     res.status(201).json({
       success: true,
       data: { category: serializeCategory(category) },
@@ -83,6 +101,8 @@ categoryRouter.patch(
     });
     if (!category) throw new NotFoundError('Category not found.');
 
+    const before = categorySnapshot(category);
+
     if (input.parentCategoryId) {
       const parent = await Category.exists({
         _id: input.parentCategoryId,
@@ -99,6 +119,16 @@ categoryRouter.patch(
     } catch (error) {
       throw mapCategoryDuplicate(error);
     }
+    await recordAudit({
+      businessId: req.auth.business._id,
+      actorUserId: req.auth.user._id,
+      action: 'category.updated',
+      entityType: 'Category',
+      entityId: category._id,
+      summary: `Category ${category.name} updated.`,
+      before,
+      after: categorySnapshot(category)
+    });
     res.json({ success: true, data: { category: serializeCategory(category) }, meta: {} });
   })
 );

@@ -15,6 +15,7 @@
     "test": "npm --workspace=server run test",
     "test:unit": "npm --workspace=server run test:unit",
     "test:integration": "npm --workspace=server run test:integration",
+    "seed": "npm --workspace=server run seed",
     "lint": "npm --workspace=server run lint && npm --workspace=client run lint",
     "build": "npm --workspace=client run build"
   }
